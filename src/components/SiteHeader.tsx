@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useRef } from "react";
 import { useKeyStatus } from "../creature/brain/keyStatusStore";
 import { useTranslation } from "../i18n/useTranslation";
-import { navigate, type PageRoute, type Route } from "../navigation/routes";
+import { goTo, navigate, type PageRoute, type Route } from "../navigation/routes";
+import { askJev } from "../stores/askJevStore";
 import { usePreferences } from "../stores/preferencesStore";
 import { closeMemory, closeSettings, openMemory, openSettings, useMemoryOpen, useSettingsOpen } from "../stores/settingsDialogStore";
 import { toggleDiagnostics, useDiagnosticsActive } from "../stores/diagnosticsStore";
@@ -46,6 +47,12 @@ export default function SiteHeader({ route }: { route: PageRoute }) {
     const opener = closeMemory();
     requestAnimationFrame(() => (opener ?? settingsButton.current)?.focus({ preventScroll: true }));
   }, []);
+  // A plugin's example is said to Jev on Home: from another view it takes you there, which also closes Ajustes.
+  const onTryExample = useCallback((text: string) => {
+    askJev(text);
+    if (route === "/") onSettingsClose();
+    else goTo("/");
+  }, [route, onSettingsClose]);
   // Diagnostics read Home's sensors, so Ajustes offers them only there; the panel shows once Ajustes closes.
   const onToggleDiagnostics = useCallback(() => {
     toggleDiagnostics();
@@ -97,7 +104,7 @@ export default function SiteHeader({ route }: { route: PageRoute }) {
         </div>
       </header>
       {settingsOpen && <Suspense fallback={null}>
-        <SettingsPanel onClose={onSettingsClose} onOpenMemory={openMemory}
+        <SettingsPanel onClose={onSettingsClose} onOpenMemory={openMemory} onTryExample={onTryExample}
           diagnostics={route === "/" ? { active: diagnosticsActive, onToggle: onToggleDiagnostics } : undefined} />
       </Suspense>}
       {memoryOpen && <Suspense fallback={null}><MemoryPanel onClose={onMemoryClose} /></Suspense>}

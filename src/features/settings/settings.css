@@ -39,8 +39,16 @@
 
 .settings__group { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: var(--border-thin) solid var(--color-border); }
 /* A plugin switch with its one-line explanation right under it. */
-.settings__plugin { display: grid; gap: var(--space-1); }
-.settings__plugin .settings__help { padding-inline: var(--space-4); }
+.settings__plugin { display: grid; gap: var(--space-2); }
+.settings__plugin + .settings__plugin { padding-top: var(--space-2); }
+.settings__plugin-guide { display: grid; gap: var(--space-1); padding-inline: var(--space-4); }
+.settings__help--limit { font-size: var(--text-caption); }
+/* A plugin's examples: chips that send the sentence to Jev, as Home's suggestions do. */
+.settings__examples { display: grid; gap: var(--space-2); padding-inline: var(--space-4); }
+.settings__examples-label { color: var(--color-muted); font-size: var(--text-caption); font-weight: var(--weight-label); }
+.settings__examples ul { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.settings__example { min-height: calc(var(--size-target) - var(--space-2)); padding: var(--space-2) var(--space-4); border: var(--border-thin) solid var(--color-control-edge); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-foreground); font-size: var(--text-small); text-align: left; }
+.settings__example:disabled { opacity: var(--opacity-disabled); }
 .settings__group h3 { margin: 0; font-size: var(--text-small); font-weight: var(--weight-label); }
 /* Rows that leave Ajustes for another panel (memory, Home's diagnostics). */
 .settings__link { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--size-target); padding-inline: var(--space-4); border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-foreground); font-size: var(--text-small); font-weight: var(--weight-label); }
@@ -78,9 +86,9 @@
 @keyframes swatch-pop { 50% { transform: scale(var(--motion-icon-pop)); } }
 @keyframes key-checking { 50% { opacity: 0.35; } }
 @keyframes guide-in { from { opacity: 0; transform: translateY(calc(var(--motion-distance-sm) * -1)); } }
-.settings__switch, .settings__link, .settings__actions button { transition: transform var(--duration-spring) var(--ease-spring); }
+.settings__switch, .settings__link, .settings__actions button, .settings__example { transition: transform var(--duration-spring) var(--ease-spring); }
 @media (prefers-reduced-motion: no-preference) {
-  .settings__switch:active, .settings__link:active, .settings__actions button:active:not(:disabled) { transform: scale(var(--motion-scale-press)); }
+  .settings__switch:active, .settings__link:active, .settings__actions button:active:not(:disabled), .settings__example:active:not(:disabled) { transform: scale(var(--motion-scale-press)); }
   .settings__switch:active .settings__track::after { transform: scaleX(var(--motion-knob-stretch)); }
   .settings__switch[aria-pressed="true"]:active .settings__track::after { transform: translateX(var(--size-icon)) scaleX(var(--motion-knob-stretch)); }
   .settings__swatch:active::before { transform: scale(var(--motion-icon-press)); }

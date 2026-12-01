@@ -24,11 +24,15 @@ export function savedScroll(): number {
   const value = typeof state === "object" && state !== null && "scrollY" in state ? state.scrollY : 0;
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
-export function navigate(event: MouseEvent<HTMLAnchorElement>, route: Route) {
-  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
+/** Opens a view as a link click would, without one (an example in Ajustes takes you Home). */
+export function goTo(route: Route) {
   if (window.location.pathname === route) return;
   rememberScroll();
   window.history.pushState({ scrollY: 0 }, "", route);
   window.dispatchEvent(new PopStateEvent("popstate"));
+}
+export function navigate(event: MouseEvent<HTMLAnchorElement>, route: Route) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  goTo(route);
 }

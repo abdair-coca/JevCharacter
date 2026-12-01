@@ -83,6 +83,17 @@ html:has(.home-session:not([hidden])) { overflow: hidden; }
 .speech-slot { position: relative; min-height: var(--space-8); pointer-events: none; }
 .speech-caption { position: absolute; bottom: 100%; left: 0; right: 0; width: fit-content; max-width: var(--size-input); margin: 0 auto var(--space-3); padding: var(--space-3) var(--space-6); color: var(--color-foreground); background: var(--color-background-secondary); border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-md); font-size: var(--text-body); line-height: var(--line-body); text-align: center; overflow-wrap: anywhere; }
 .speech-caption--tool { color: var(--color-muted); }
+/* Before the first message, chips with sentences to try sit where Jev's sentence will appear. */
+.prompt-suggestions { position: absolute; bottom: 100%; left: 0; right: 0; max-width: var(--size-input); margin: 0 auto var(--space-3); pointer-events: auto; }
+.prompt-suggestions ul { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.prompt-suggestion { min-height: calc(var(--size-target) - var(--space-2)); padding: var(--space-2) var(--space-4); border: var(--border-thin) solid var(--color-control-edge); border-radius: var(--radius-pill); background: var(--color-background-secondary); color: var(--color-foreground); font-size: var(--text-small); text-align: left; transition: transform var(--duration-spring) var(--ease-spring); }
+.prompt-suggestion:focus-visible { outline: var(--focus-width) solid var(--color-focus); outline-offset: var(--focus-offset); }
+@media (prefers-reduced-motion: no-preference) {
+  .prompt-suggestion:active { transform: scale(var(--motion-scale-press)); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .prompt-suggestion:hover { transform: translateY(calc(var(--motion-distance-sm) * -0.5)); }
+}
 .interaction-dock { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--size-input)) minmax(0, 1fr); align-items: start; gap: var(--space-4); }
 .interaction-dock .whisper-wrap { grid-column: 2; }
 .interaction-dock .brain-hud { grid-column: 3; justify-self: start; width: min(100%, var(--size-hud-compact)); }

@@ -5,16 +5,48 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 ## Retoma aquí
 
 - **Ampliación (2026-11-30):** el usuario pidió claves más fáciles y visibles, entender GitHub y WhatsApp, métricas de evaluación del modelo de decisión y del LLM y cuidar el rate limit de Groq. En el quiz eligió las cuatro opciones recomendadas: comprobar la clave más un indicador; ejemplos tocables; script con reglas contra las APIs reales; límite cuidado en las evaluaciones y en la app. Escritas en `spec.md` (sección 5) y `plan.md` (fases 5 a 8; el cierre pasa a la 9). Aprobadas el 2026-11-30 («Apruebo»).
-- **Fase activa:** fase 5 (Claves claras), **entregada para revisión** el 2026-11-30 (ver «Fase 5 — implementación»). La fase 6 empieza solo tras su aprobación. Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
+- **Fase activa:** fase 6 (Plugins explicados), **entregada para revisión** el 2026-11-30 (ver «Fase 6 — implementación»). La fase 7 empieza solo tras su aprobación. Fase 5 aprobada el 2026-11-30 («Hazlo»). Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
 - **Aprobaciones:** spec, plan, cambio de reglas y `@supabase/supabase-js` aprobados el 2026-10-31 («Aprobado, empieza fase 1»). Propuestas: se mantienen la ventana de 8 s y los interruptores de plugins; se descartan el apagado tras 5 min y «Borrar mi cuenta».
 - **Siguiente acción exacta:**
-  1. Tras la aprobación de la fase 5, empezar la fase 6 (Plugins explicados). Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
+  1. Tras la aprobación de la fase 6, empezar la fase 7 (Límite de Groq en la app). Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
   2. La `GROQ_API_KEY` de `.env` se renovó el 2026-11-30 (la anterior daba 401 `invalid_api_key`) y responde 200: sirve para la evaluación de la fase 8.
   2. Para tener login en producción, a pedido: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en Vercel y `vercel deploy --prod`.
 - **Quiz de la fase 2 (2026-11-01):** voz «Puck» (animada); prueba real con `GEMINI_API_KEY` en `.env.local`, usada solo por un script del scratchpad que no se commitea.
 - **Estado del código:** fases 1 a 4 en GitHub (push pedido por el usuario el 2026-11-02). Producción quedó en `4773bfc`, desplegado por esos push, sin las variables `VITE_SUPABASE_*`: allí no aparece el login. Desde `1596ba6` un push ya no despliega. El SDD anterior («Jev compañero con memoria») se aprobó y se vació en `fb6b966`.
 - **Verificación de las fases 1 a 4 (2026-11-03):** hallazgos abajo. El usuario pidió «arregla todo y si tienes dudas preguntame».
 - **Correcciones (2026-11-03):** hechas y comprobadas, ver «Correcciones de los hallazgos». El commit `cc1e72f` ya está en `origin/main` (comprobado el 2026-11-30). Falta lo que solo puede hacer el usuario.
+
+## Fase 6 — implementación, 2026-11-30
+
+- [x] `features/settings/pluginGuide.ts`: por plugin, qué hace, qué no hace, su límite y sus ejemplos (3 de GitHub, 2 de WhatsApp), con claves de traducción ES/EN; `homeSuggestions` da el primer ejemplo de cada plugin encendido y «¿Qué puedes hacer?».
+- [x] Ajustes › Plugins:
+  - Nota general («Jev los usa solo cuando se lo pides…»).
+  - Bajo cada interruptor, el bloque «hace / no hace / límite», que es su `aria-describedby`. Sustituye a `pluginGithubHelp` y `pluginWhatsappHelp`.
+  - Los ejemplos van en un grupo con nombre («Ejemplos de GitHub»), con «Pruébalo:», o desactivados con «Enciéndelo para probar.» si el plugin está apagado.
+- [x] Canal de Ajustes a Home:
+  - `stores/askJevStore.ts`: una frase pendiente, que se toma una sola vez.
+  - `SiteHeader.onTryExample`: guarda la frase y, en Inicio, cierra Ajustes; desde otra vista, `goTo("/")` (extraído de `navigate`), y esa navegación cierra Ajustes.
+  - Home la envía con `submitContext(texto, true)`.
+- [x] Inicio:
+  - `PromptSuggestions` se muestra donde aparece la frase de Jev, hasta el primer mensaje de la sesión (`asked` se marca en `submitContext`, por cualquier vía).
+  - Se oculta mientras hay borrador (`ContextWhisper.onDraftChange`), con respuesta, con frase o pensando.
+  - Las sugerencias van por el camino directo, sin `/api/decide`.
+- [x] **Error encontrado en el recorrido real y corregido:**
+  - Al tocar un ejemplo desde otra vista, Jev quedaba en «Decidiendo» y `/api/talk` se cancelaba (`ERR_ABORTED` a los 3–7 ms).
+  - Causa, vista con la pila de `AbortController.abort`: Home se monta por primera vez al llegar a Inicio, y `StrictMode` (`main.tsx`) ejecuta sus efectos dos veces. El efecto enviaba en la primera pasada, la limpieza de `useSpeechSession.ts:196` cortaba la petición y en la segunda pasada la frase ya se había tomado.
+  - Arreglo: el efecto la toma en una tarea propia (`setTimeout` 0) que su limpieza cancela.
+  - Reproducido antes del arreglo con un test en `StrictMode` y una respuesta que tarda 60 ms (la anterior respondía al instante y lo ocultaba).
+- [x] Docs de estado actual: `docs/interaction.md` («Plugins en Home») y `docs/architecture.md` (`pluginGuide`, `askJevStore` y `goTo`). `design.md` queda para la fase 9.
+
+| Comprobación | Resultado |
+|---|---|
+| `tsc -b`, `tsc -p tsconfig.tests.json --noEmit`, `eslint . --max-warnings=0` | PASS (código de salida 0). |
+| Vitest `pluginGuide` (11, nuevo): catálogo ES/EN completo, `homeSuggestions`, `askJevStore`, Ajustes (hace/no hace/límite, ejemplo enviado, desactivado con el plugin apagado, inglés), Inicio (3 sugerencias, envío directo sin `/api/decide`, filtrado por plugin, ocultas al escribir, se van tras el primer mensaje) y ejemplo desde Inicio y desde Historia en `StrictMode` | PASS 11/11. `pluginBlocks` (Ajustes › Plugins) sigue en PASS. |
+| `vitest run --changed --maxWorkers=4` | 119/120 en 13 archivos; el único FAIL es `homeSession.test.tsx:115`, el previo de la fase 5. |
+| `vite build` a una carpeta del scratchpad | PASS: `index` 392,11 kB (gzip 127,05 kB), +3,8 kB; `SettingsPanel` 9,03 kB. |
+| Navegador real (Chromium, dev server, `/api/talk`, Groq y GitHub reales; la clave de `.env` solo en ese navegador aislado) | **Escritorio claro:** 3 sugerencias; la de GitHub hizo 1 llamada a `/api/talk` y ninguna a `/api/decide`, respondió con 3 fuentes de GitHub y las sugerencias se fueron. **Móvil oscuro 390 px:** las sugerencias caben (16–374 px); un ejemplo de WhatsApp tocado en Ajustes desde Historia llevó a Inicio, cerró Ajustes y Jev respondió con borrador y `wa.me`. Capturas revisadas. |
+
+**Observado, sin corregir (es del modelo, no de esta fase):** el borrador de «Escribe por WhatsApp que llego tarde» salió como «Llegué tarde.»; es el hallazgo 8 de la verificación de las fases 1 a 4 y lo medirá la fase 8.
 
 ## Fase 5 — implementación, 2026-11-30
 

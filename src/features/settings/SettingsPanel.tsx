@@ -5,7 +5,7 @@ import { Button } from "../../components/ui/button";
 import { JEV_COLOR_IDS } from "../../character/jevColors";
 import { geminiKeyStore } from "../../creature/brain/geminiKeyStore";
 import { groqKeyStore } from "../../creature/brain/groqKeyStore";
-import { SPEECH_PLUGINS, type SpeechPlugin } from "../../creature/brain/speechProtocol";
+import { SPEECH_PLUGINS } from "../../creature/brain/speechProtocol";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appAudio } from "../../lib/audioCore";
 import { useOrganicMotion, useUiMotion } from "../../lib/motionTokens";
@@ -13,6 +13,7 @@ import { usePreferences } from "../../stores/preferencesStore";
 import { AccountSection } from "../account/AccountSection";
 import { CloseIcon } from "../reply/SpeechReply";
 import { KeySection } from "./KeySection";
+import { PLUGIN_GUIDE } from "./pluginGuide";
 import "./settings.css";
 
 // Loaded only when the settings open.
@@ -20,21 +21,18 @@ import "./settings.css";
 const FOCUSABLE = "button, [href], input, textarea, select, [tabindex]:not([tabindex='-1'])";
 const GROQ_KEYS_URL = "https://console.groq.com/keys";
 const GEMINI_KEYS_URL = "https://aistudio.google.com/apikey";
-const PLUGIN_TEXT = {
-  github: { name: "pluginGithub", help: "pluginGithubHelp" },
-  whatsapp: { name: "pluginWhatsapp", help: "pluginWhatsappHelp" },
-} as const satisfies Record<SpeechPlugin, unknown>;
-
 type Props = {
   onClose: () => void;
   /** Swaps Ajustes for «What Jev remembers». */
   onOpenMemory: () => void;
+  /** Sends a plugin's example to Jev on Home; without it, the examples stay disabled. */
+  onTryExample?: (text: string) => void;
   /** Home's live-signal panel; absent on views that have no signals to show. */
   diagnostics?: { active: boolean; onToggle: () => void };
 };
 
 /** Ajustes: the visitor's own Groq and Google keys first, then Jev's sound, color, memory and diagnostics, the account, the interface language and the plugins. Modal over the page. */
-export default function SettingsPanel({ onClose, onOpenMemory, diagnostics }: Props) {
+export default function SettingsPanel({ onClose, onOpenMemory, onTryExample, diagnostics }: Props) {
   const t = useTranslation();
   const language = usePreferences(state => state.language);
   const setLanguage = usePreferences(state => state.setLanguage);
@@ -141,15 +139,36 @@ export default function SettingsPanel({ onClose, onOpenMemory, diagnostics }: Pr
 
         <section className="settings__group" aria-labelledby={pluginsTitleId}>
           <h3 id={pluginsTitleId}>{t.plugins}</h3>
-          {SPEECH_PLUGINS.map(plugin => (
-            <div key={plugin} className="settings__plugin">
-              <button type="button" className="settings__switch" aria-pressed={plugins[plugin]} aria-describedby={`${pluginsTitleId}-${plugin}`} onClick={() => setPlugin(plugin, !plugins[plugin])}>
-                <span>{t[PLUGIN_TEXT[plugin].name]}</span>
-                <span className="settings__track" aria-hidden="true" />
-              </button>
-              <p id={`${pluginsTitleId}-${plugin}`} className="settings__help">{t[PLUGIN_TEXT[plugin].help]}</p>
-            </div>
-          ))}
+          <p className="settings__help">{t.pluginsHelp}</p>
+          {SPEECH_PLUGINS.map(plugin => {
+            const guide = PLUGIN_GUIDE[plugin];
+            const on = plugins[plugin];
+            const guideId = `${pluginsTitleId}-${plugin}`;
+            return (
+              <div key={plugin} className="settings__plugin">
+                <button type="button" className="settings__switch" aria-pressed={on} aria-describedby={guideId} onClick={() => setPlugin(plugin, !on)}>
+                  <span>{t[guide.name]}</span>
+                  <span className="settings__track" aria-hidden="true" />
+                </button>
+                <div id={guideId} className="settings__plugin-guide">
+                  <p className="settings__help">{t[guide.does]}</p>
+                  <p className="settings__help">{t[guide.doesNot]}</p>
+                  <p className="settings__help settings__help--limit">{t[guide.limit]}</p>
+                </div>
+                {/* Examples go straight to Jev; with the plugin off they wait, and say how to try them. */}
+                <div className="settings__examples" role="group" aria-label={t[guide.examplesLabel]}>
+                  <span className="settings__examples-label">{on ? t.pluginTry : t.pluginTryOff}</span>
+                  <ul>
+                    {guide.examples.map(example => (
+                      <li key={example}>
+                        <button type="button" className="settings__example" disabled={!on || !onTryExample} onClick={() => onTryExample?.(t[example])}>{t[example]}</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            );
+          })}
         </section>
       </m.div>
     </div>,

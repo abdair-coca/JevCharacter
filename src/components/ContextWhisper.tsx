@@ -17,6 +17,8 @@ type Props = {
   attention?: number;
   /** Hands-free microphone; without it the field is text only. */
   listen?: ListenControl;
+  /** Whether the field holds a draft; Home hides its suggestions while you write. */
+  onDraftChange?: (hasText: boolean) => void;
 };
 
 type Messages = ReturnType<typeof useTranslation>;
@@ -35,7 +37,7 @@ function ListenLine({ listen, t }: { listen: ListenControl; t: Messages }) {
   return null;
 }
 
-export default function ContextWhisper({ context, onSubmit, onClear, status = "observing", listen }: Props) {
+export default function ContextWhisper({ context, onSubmit, onClear, status = "observing", listen, onDraftChange }: Props) {
   const t = useTranslation();
   const [value, setValue] = useState("");
   const [sent, setSent] = useState(false);
@@ -52,6 +54,7 @@ export default function ContextWhisper({ context, onSubmit, onClear, status = "o
     if (!next) return;
     onSubmit(next);
     setValue("");
+    onDraftChange?.(false);
     setSent(true);
     setSubmission((current) => current + 1);
   };
@@ -67,7 +70,7 @@ export default function ContextWhisper({ context, onSubmit, onClear, status = "o
             </div>
             <input id="creature-context" value={value}
               onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-              onChange={(event) => { setValue(event.target.value); setSent(false); }}
+              onChange={(event) => { setValue(event.target.value); setSent(false); onDraftChange?.(Boolean(event.target.value.trim())); }}
               onKeyDown={(event) => { if (event.key === "Escape") event.currentTarget.blur(); }}
               maxLength={BRAIN_CONFIG.contextMaxLength} placeholder={t.placeholder} autoComplete="off" />
           </div>

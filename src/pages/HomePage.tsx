@@ -1,7 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { AnimatePresence, m } from "motion/react";
 import BrainHUD from "../components/BrainHUD";
 import ContextWhisper from "../components/ContextWhisper";
+import PromptSuggestions from "../components/PromptSuggestions";
+import { takeAskedJev, useAskedJev } from "../stores/askJevStore";
 import DebugPanel from "../components/DebugPanel";
 import type { CharacterController } from "../character/useCharacterController";
 import { useCreatureBrain } from "../hooks/useCreatureBrain";
@@ -121,12 +123,30 @@ export default function HomePage({ active = true }: { active?: boolean }) {
     return () => { cancelAnimationFrame(frame); character?.stop(); };
   }, [enrollment.phase, running, characterStatus, enrollmentMotion.reduced, enrollmentMotion.hold]);
 
-  // `direct`: said to Jev by name through the microphone, so it skips the decision.
+  // Suggestions stay until the first message of this session and hide while a draft is written.
+  const [asked, setAsked] = useState(false);
+  const [drafting, setDrafting] = useState(false);
+  // `direct`: said to Jev by name through the microphone, or a suggestion or example, so it skips the decision.
   const submitContext = (message: string, direct = false) => {
     if (!running || enrollment.isOpen) return;
+    setAsked(true);
     if (enrollment.tryOpen(message)) setDiagnostics(false);
     else brain.submitContext(message, { direct });
   };
+  // An example from Ajustes waits until Home is the open view and free to listen. It is taken in a task of
+  // its own: when Home mounts for the first time its effects may be torn down and run again (StrictMode, as
+  // in main.tsx), and that teardown cuts any reply already started, so nothing is taken before it settles.
+  const askedFromAjustes = useAskedJev();
+  const sendAskedFromAjustes = useEffectEvent(() => {
+    const text = takeAskedJev();
+    if (text) submitContext(text, true);
+  });
+  useEffect(() => {
+    if (!askedFromAjustes || !running || enrollment.isOpen) return;
+    const task = window.setTimeout(sendAskedFromAjustes, 0);
+    return () => window.clearTimeout(task);
+  }, [askedFromAjustes, running, enrollment.isOpen]);
+  const showSuggestions = conversational && !asked && !drafting && !brain.userContext && !reply && !brain.speechCaption && brain.status !== "deciding";
   const jevBusy = brain.status === "deciding" || brain.speaking;
   const { interrupt: interruptBrain } = brain;
   const interruptJev = useCallback(() => {
@@ -211,6 +231,8 @@ export default function HomePage({ active = true }: { active?: boolean }) {
       <div className="home-controls" inert={enrollment.isOpen} aria-hidden={enrollment.isOpen}>
         <div className="speech-slot">
           {!brain.speechNotice && <AnimatePresence mode="wait">
+            {/* Before the first message, the place of Jev's sentence offers what to try. */}
+            {showSuggestions && <PromptSuggestions key="suggestions" onPick={text => submitContext(text, true)} />}
             {!reply && brain.speechCaption && <SpeechCaption key={brain.speechCaption.generation} {...brain.speechCaption} onRevealed={brain.onSpeechCaptionRevealed} />}
             {/* While a plugin works, before the sentence arrives, Jev says what she is looking up. */}
             {!reply && !brain.speechCaption && brain.speechTool === "github" && (
@@ -221,7 +243,7 @@ export default function HomePage({ active = true }: { active?: boolean }) {
           <p className="sr-only" role="status">{brain.speechNotice ? "" : brain.speechCaption?.complete ? brain.speechCaption.text : brain.speechTool === "github" ? t.toolGithub : ""}</p>
         </div>
         <m.div className="interaction-dock" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={transition}>
-          <ContextWhisper context={brain.userContext} onSubmit={submitContext} onClear={brain.clearContext} status={brain.status} listen={handsFree} />
+          <ContextWhisper context={brain.userContext} onSubmit={submitContext} onClear={brain.clearContext} status={brain.status} listen={handsFree} onDraftChange={setDrafting} />
           <BrainHUD decision={brain.decision} status={brain.status} personality={brain.personality} speechNotice={brain.speechNotice} decisionInterrupted={brain.decisionInterrupted} />
         </m.div>
       </div>
