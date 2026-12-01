@@ -5,16 +5,45 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 ## Retoma aquí
 
 - **Ampliación (2026-11-30):** el usuario pidió claves más fáciles y visibles, entender GitHub y WhatsApp, métricas de evaluación del modelo de decisión y del LLM y cuidar el rate limit de Groq. En el quiz eligió las cuatro opciones recomendadas: comprobar la clave más un indicador; ejemplos tocables; script con reglas contra las APIs reales; límite cuidado en las evaluaciones y en la app. Escritas en `spec.md` (sección 5) y `plan.md` (fases 5 a 8; el cierre pasa a la 9). Aprobadas el 2026-11-30 («Apruebo»).
-- **Fase activa:** fase 8 (Evaluación), **entregada para revisión** el 2026-12-01 (ver «Fase 8 — implementación»), con metas propuestas que esperan aprobación. Fase 7 entregada el 2026-11-30. Fase 6 aprobada el 2026-11-30, al pedir delegar las demás implementaciones («delega a otro agente para que haga las demas implementaciones»); con esa delegación siguen las fases 8 y 9. Fase 5 aprobada el 2026-11-30 («Hazlo»). Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
+- **Fase activa:** fase 9 (Cierre), **entregada el 2026-12-01; todo espera la aprobación final del usuario** (fases 7, 8 y 9, y los ajustes de metas propuestos en la fase 8). spec, plan y task se vacían solo tras esa aprobación explícita. Fase 8 entregada el 2026-12-01 y fase 7 el 2026-11-30. Fase 6 aprobada el 2026-11-30, al pedir delegar las demás implementaciones («delega a otro agente para que haga las demas implementaciones»); con esa delegación siguen las fases 8 y 9. Fase 5 aprobada el 2026-11-30 («Hazlo»). Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
 - **Aprobaciones:** spec, plan, cambio de reglas y `@supabase/supabase-js` aprobados el 2026-10-31 («Aprobado, empieza fase 1»). Propuestas: se mantienen la ventana de 8 s y los interruptores de plugins; se descartan el apagado tras 5 min y «Borrar mi cuenta».
 - **Siguiente acción exacta:**
-  1. Fase 9 (Cierre), por la delegación. Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
+  1. Esperar la aprobación final. Pendiente del usuario: aprobar o ajustar las metas de la fase 8; reactivar Supabase si está pausado y repetir la prueba de tablas sin sesión; voz humana, oír la voz y dos dispositivos. Tras aprobar: informar resultados y vaciar spec, plan y task sin borrarlos.
   2. La `GROQ_API_KEY` de `.env` se renovó el 2026-11-30 (la anterior daba 401 `invalid_api_key`) y responde 200: sirve para la evaluación de la fase 8.
   2. Para tener login en producción, a pedido: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en Vercel y `vercel deploy --prod`.
 - **Quiz de la fase 2 (2026-11-01):** voz «Puck» (animada); prueba real con `GEMINI_API_KEY` en `.env.local`, usada solo por un script del scratchpad que no se commitea.
 - **Estado del código:** fases 1 a 4 en GitHub (push pedido por el usuario el 2026-11-02). Producción quedó en `4773bfc`, desplegado por esos push, sin las variables `VITE_SUPABASE_*`: allí no aparece el login. Desde `1596ba6` un push ya no despliega. El SDD anterior («Jev compañero con memoria») se aprobó y se vació en `fb6b966`.
 - **Verificación de las fases 1 a 4 (2026-11-03):** hallazgos abajo. El usuario pidió «arregla todo y si tienes dudas preguntame».
 - **Correcciones (2026-11-03):** hechas y comprobadas, ver «Correcciones de los hallazgos». El commit `cc1e72f` ya está en `origin/main` (comprobado el 2026-11-30). Falta lo que solo puede hacer el usuario.
+
+## Fase 9 — cierre, 2026-12-01
+
+- [x] Reglas y textos al día:
+  - `AGENTS.md`: persistencia en Supabase (`enrollments` y `memories` con RLS), claves `VITE_SUPABASE_*` públicas en el navegador, sesión `jevling.auth*` y `GROQ_API_KEY` solo para `npm run eval`.
+  - `design.md`: identidad (memoria en el navegador o en la cuenta), punto del engranaje, persistencia (incluidas `jevling.keyStatus` en `sessionStorage` y la memoria en Supabase), Ajustes con el grupo «Claves» primero y los plugins con ejemplos, voz con palabras (reemplaza «nunca palabras ni voz humana»), escucha, plugins, sugerencias de Inicio, pausa de Groq, nota de Bob y la regla de verificación del 2026-11-02 con `npm run eval`.
+  - `docs/architecture.md` (persistencia), `docs/README.md` (SDD activo, claves, memoria en la cuenta y `npm run eval`) y `README.md` (qué hace Inicio, tabla de variables, cómo poner las claves y qué significa el punto de Ajustes, `npm run eval`, despliegue con `VITE_SUPABASE_*` y las seis funciones).
+  - Historia ES/EN (`features/story/catalog.ts`): decía «notas cortas sobre ti en tu navegador». Ahora: personalidad local, escucha si lo nombras, responde con voz y guarda notas en el navegador o en la cuenta; no guarda conversaciones y sigue lejos de la memoria persistente de Bob. `docs/jev-story.md` es el relato del usuario y no se tocó.
+- [x] `.env.example`: añadida `GROQ_API_KEY` con la nota de que solo la lee `npm run eval` y nunca va a Vercel. `GEMINI_TTS_MODEL`, `GEMINI_TTS_VOICE`, `GITHUB_TOKEN` y `VITE_SUPABASE_*` ya estaban.
+
+**Listón de calidad (spec):**
+
+| Punto | Resultado |
+|---|---|
+| 1. Voz: tiempo de callar a oír a Jev | **Sin comprobar:** necesita voz humana y oír la voz (solo el usuario). Estimación previa sin GPU: unos 4 s. |
+| 2. Palabra «Jev» | **Sin comprobar con voz humana** (solo el usuario). Con 4 voces sintéticas, 37/40 con nombre y 0/40 sin él (2026-11-03). |
+| 3. GitHub, 6 preguntas | `npm run eval`: 6/6 usan la herramienta y llevan fuentes de `https://github.com/` (el servidor solo acepta páginas que devolvió la herramienta). Datos contrastados con la API en 2/6: estrellas de React (252 987) y Next.js (143 863) dentro del ±1 %. Los otros 4 (commits, issues, repos de torvalds, PRs de Deno) **no se contrastaron** automáticamente con la API. |
+| 4. WhatsApp, 3 pedidos | `npm run eval`: 5/5 con bloque, con las palabras pedidas, sin números y sin prometer enviarlo. El enlace `wa.me` lo construye la UI (unit tests de `pluginBlocks`); abrirlo **no se comprobó** hoy en navegador. |
+| 5. Memoria en dos dispositivos | **Sin comprobar** hoy: necesita dos dispositivos y la cuenta del usuario (lo confirmó el 2026-11-02 con dos navegadores). |
+| 6. Seguridad | Build en el scratchpad y archivos versionados (805): ningún valor de `.env`/`.env.local` salvo la URL y la clave publicable de Supabase en el build (públicas por diseño) y nombres de modelo (`jev-latest`, `openai/gpt-oss-20b`) en docs y `.env.example`. La caché y los resultados de `evals/` tampoco contienen claves. **Tablas sin sesión: sin comprobar hoy:** el dominio del proyecto de Supabase no resuelve (`ENOTFOUND`), como cuando estaba pausado en la fase 4; solo el usuario puede reactivarlo. Último resultado: PASS 6/6 el 2026-11-03. |
+
+| Comprobación | Resultado |
+|---|---|
+| `tsc -b`, `tsc -p tsconfig.tests.json --noEmit`, `eslint . --max-warnings=0` | PASS (código de salida 0). |
+| `vitest run --changed --maxWorkers=4` (afectados por la copia de Historia) y `storyPage` + `storyScroll` | PASS 37/37 en 6 archivos y 14/14 en 2. |
+| Vitest completo al cerrar la fase 8 (`--changed` con `package.json` tocado corrió los 65 archivos) | PASS 694/694. Esta vez también pasó `homeSession.test.tsx:115`, el fallo previo conocido: es intermitente, no se tocó. |
+| `vite build` a una carpeta del scratchpad | PASS: `index` 393,87 kB (gzip 127,69 kB). |
+
+**Sin comprobar:** voz humana, oír la voz, dos dispositivos reales y las tablas sin sesión (causas arriba); capturas en `.dev/evidence/assistant/` (no se abrió navegador); suites e2e y CI (regla del usuario).
 
 ## Fase 8 — implementación, 2026-12-01
 

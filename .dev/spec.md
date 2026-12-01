@@ -1,6 +1,6 @@
 # Spec: Jev escucha, habla, usa plugins y recuerda en la nube
 
-**Estado:** aprobada el 2026-10-31 («Aprobado, empieza fase 1»). Fases 1 a 4 aprobadas. **Ampliación del 2026-11-30** (sección 5) aprobada el mismo día («Apruebo»); con ella, el cierre pasa de la fase 5 a la 9.
+**Estado:** aprobada el 2026-10-31 («Aprobado, empieza fase 1»). Fases 1 a 6 aprobadas; fases 7 a 9 entregadas el 2026-12-01, a la espera de la aprobación final. **Ampliación del 2026-11-30** (sección 5) aprobada el mismo día («Apruebo»); con ella, el cierre pasa de la fase 5 a la 9.
 
 **Fuentes:** [contrato visual](../design.md), [arquitectura](../docs/architecture.md), [interacción](../docs/interaction.md), [plan](plan.md), [tarea activa](task.md).
 
