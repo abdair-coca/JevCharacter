@@ -9,7 +9,7 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 - **Aprobaciones:** spec, plan, cambio de reglas y `@supabase/supabase-js` aprobados el 2026-10-31 («Aprobado, empieza fase 1»). Propuestas: se mantienen la ventana de 8 s y los interruptores de plugins; se descartan el apagado tras 5 min y «Borrar mi cuenta».
 - **Siguiente acción exacta:**
   1. Tras la aprobación de la fase 5, empezar la fase 6 (Plugins explicados). Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
-  2. **Solo el usuario:** la `GROQ_API_KEY` de `.env` ya no vale (Groq responde 401 `invalid_api_key`). Hace falta una clave nueva para probar «Activa» con Groq real y, sobre todo, para la evaluación de la fase 8.
+  2. La `GROQ_API_KEY` de `.env` se renovó el 2026-11-30 (la anterior daba 401 `invalid_api_key`) y responde 200: sirve para la evaluación de la fase 8.
   2. Para tener login en producción, a pedido: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en Vercel y `vercel deploy --prod`.
 - **Quiz de la fase 2 (2026-11-01):** voz «Puck» (animada); prueba real con `GEMINI_API_KEY` en `.env.local`, usada solo por un script del scratchpad que no se commitea.
 - **Estado del código:** fases 1 a 4 en GitHub (push pedido por el usuario el 2026-11-02). Producción quedó en `4773bfc`, desplegado por esos push, sin las variables `VITE_SUPABASE_*`: allí no aparece el login. Desde `1596ba6` un push ya no despliega. El SDD anterior («Jev compañero con memoria») se aprobó y se vació en `fb6b966`.
@@ -49,11 +49,10 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 | Vitest nuevos y cambiados: `apiCheckKey` (19, nuevo), `keyStatusStore` (11, nuevo), `siteHeader` (+1), `settingsPanel` (claves reescritas, +3) y `geminiVoice` (aviso por `report`) | PASS 71/71 en las 5 suites. |
 | `vitest run --changed --maxWorkers=4` (todo lo que importa los archivos tocados) | 351/352 en 26 archivos. **FAIL previo:** `homeSession.test.tsx:115` («tapping his body cuts his voice») también falla 3/3 en `HEAD` con los cambios guardados en un stash. No lo causa esta fase; sin corregir, fuera de alcance. |
 | `vite build` a una carpeta del scratchpad | PASS: `index` 388,27 kB (gzip 125,68 kB), +6,4 kB; `SettingsPanel` 8,44 kB. El bundle no contiene `api.groq.com` ni la URL de modelos de Gemini. De los valores de `.env`, solo aparece `SUPABASE_URL`, que es la URL pública que el navegador ya usa (`VITE_SUPABASE_URL`). |
-| `/api/check-key` real (handler del proyecto vía Vite, script del scratchpad) | Gemini `.env` → 200 `active` (531 ms); Gemini falsa → 401 `rejected`; mal formada → 401 sin llamada (1 ms); Groq falsa → 401 `rejected`; Groq `.env` → 401 `rejected` (clave revocada, ver arriba). Ninguna respuesta contiene la clave. |
+| `/api/check-key` real (handler del proyecto vía Vite, script del scratchpad) | Gemini `.env` → 200 `active` (531 ms); Gemini falsa → 401 `rejected`; mal formada → 401 sin llamada (1 ms); Groq falsa → 401 `rejected`; Groq `.env` → 401 `rejected` (clave revocada, ver arriba). Con la clave nueva que puso el usuario, Groq `.env` → 200 `active` (609 ms). Ninguna respuesta contiene la clave. |
 | Navegador real (Chromium, dev server, `/api/check-key` real, escritorio claro y móvil oscuro 390 px) | PASS: sin clave, «Ajustes: falta la clave de Groq» y punto; una clave falsa pasa a «Groq rechazó la clave…» con 1 sola llamada a `/api/check-key` y el engranaje cambia a «Ajustes: Groq rechazó la clave»; el diálogo no desborda. Capturas revisadas. |
 
 **Sin comprobar:**
-- **Groq `active` real:** necesita una clave válida del usuario. Lo cubren los unit tests.
 - **Que listar modelos no gaste frases de Gemini:** la doc lo describe como un endpoint de metadatos; la cuota solo se ve en AI Studio.
 - **Suites e2e y CI:** no se corren, por la regla del usuario.
 
