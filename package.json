@@ -15,6 +15,7 @@
     "build": "tsc -b && vite build",
     "build:frontend": "tsc -b && vite build --mode frontend && node scripts/prepare-vercel-frontend.mjs",
     "lint": "eslint . --max-warnings=0",
+    "eval": "node --experimental-strip-types evals/run.ts",
     "lint:ox": "oxlint",
     "preview": "vite preview"
   },

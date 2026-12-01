@@ -36,6 +36,10 @@ dist-ssr
 # Supabase CLI link state (project ref, pooler URL)
 supabase/.temp/
 
+# npm run eval: measured replies and their results stay on this machine
+evals/results/
+evals/.cache/
+
 # Playwright
 test-results/
 playwright-report/

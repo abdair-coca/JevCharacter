@@ -5,16 +5,73 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 ## Retoma aquí
 
 - **Ampliación (2026-11-30):** el usuario pidió claves más fáciles y visibles, entender GitHub y WhatsApp, métricas de evaluación del modelo de decisión y del LLM y cuidar el rate limit de Groq. En el quiz eligió las cuatro opciones recomendadas: comprobar la clave más un indicador; ejemplos tocables; script con reglas contra las APIs reales; límite cuidado en las evaluaciones y en la app. Escritas en `spec.md` (sección 5) y `plan.md` (fases 5 a 8; el cierre pasa a la 9). Aprobadas el 2026-11-30 («Apruebo»).
-- **Fase activa:** fase 7 (Límite de Groq en la app), **entregada para revisión** el 2026-11-30 (ver «Fase 7 — implementación»). Fase 6 aprobada el 2026-11-30, al pedir delegar las demás implementaciones («delega a otro agente para que haga las demas implementaciones»); con esa delegación siguen las fases 8 y 9. Fase 5 aprobada el 2026-11-30 («Hazlo»). Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
+- **Fase activa:** fase 8 (Evaluación), **entregada para revisión** el 2026-12-01 (ver «Fase 8 — implementación»), con metas propuestas que esperan aprobación. Fase 7 entregada el 2026-11-30. Fase 6 aprobada el 2026-11-30, al pedir delegar las demás implementaciones («delega a otro agente para que haga las demas implementaciones»); con esa delegación siguen las fases 8 y 9. Fase 5 aprobada el 2026-11-30 («Hazlo»). Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
 - **Aprobaciones:** spec, plan, cambio de reglas y `@supabase/supabase-js` aprobados el 2026-10-31 («Aprobado, empieza fase 1»). Propuestas: se mantienen la ventana de 8 s y los interruptores de plugins; se descartan el apagado tras 5 min y «Borrar mi cuenta».
 - **Siguiente acción exacta:**
-  1. Fase 8 (Evaluación), por la delegación. Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
+  1. Fase 9 (Cierre), por la delegación. Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
   2. La `GROQ_API_KEY` de `.env` se renovó el 2026-11-30 (la anterior daba 401 `invalid_api_key`) y responde 200: sirve para la evaluación de la fase 8.
   2. Para tener login en producción, a pedido: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en Vercel y `vercel deploy --prod`.
 - **Quiz de la fase 2 (2026-11-01):** voz «Puck» (animada); prueba real con `GEMINI_API_KEY` en `.env.local`, usada solo por un script del scratchpad que no se commitea.
 - **Estado del código:** fases 1 a 4 en GitHub (push pedido por el usuario el 2026-11-02). Producción quedó en `4773bfc`, desplegado por esos push, sin las variables `VITE_SUPABASE_*`: allí no aparece el login. Desde `1596ba6` un push ya no despliega. El SDD anterior («Jev compañero con memoria») se aprobó y se vació en `fb6b966`.
 - **Verificación de las fases 1 a 4 (2026-11-03):** hallazgos abajo. El usuario pidió «arregla todo y si tienes dudas preguntame».
 - **Correcciones (2026-11-03):** hechas y comprobadas, ver «Correcciones de los hallazgos». El commit `cc1e72f` ya está en `origin/main` (comprobado el 2026-11-30). Falta lo que solo puede hacer el usuario.
+
+## Fase 8 — implementación, 2026-12-01
+
+- [x] `npm run eval` (`node --experimental-strip-types evals/run.ts`, sin dependencias nuevas): carga `api/decide.ts` y `api/talk.ts` con Vite (`createServer` en `middlewareMode`, `appType: "custom"`, `configFile: false`, `hmr: false`) y `ssrLoadModule`. Lee `.env` con `loadEnv`; `GROQ_API_KEY` viaja solo en la cabecera `x-groq-api-key`. Filtros `decide`, `talk`, `--only <grupo>`, `--fresh`, `--pace` (habla, 20 s) y `--decide-pace` (2 s).
+- [x] `evals/cases/decide.json` (24 casos ES/EN: `reaction` 10, `answer` 5, `talk` 5, `morph` 4) y `evals/cases/talk.json` (20 ES/EN: `chat` 5, `github` 6, `whatsapp` 5, `off` 3, `memory` 1). Lo aceptable va en `accept` (NO para un gusto).
+- [x] `evals/score.ts` (reglas puras de la spec 5.4 y metas iniciales en `TARGETS`), `evals/report.ts` (tabla con meta, PASS/FAIL, Δ con la corrida anterior y casos que fallan) y `evals/cache.ts` (huella SHA-256 del caso y del contenido de `api/talk.ts` y `api/decide.ts`).
+- [x] **Decisiones de medida** (no las fija la spec):
+  - La caída al instinto (`unavailable` o error) se cuenta aparte y no entra en el acierto del tipo de acción.
+  - El idioma se mide en la frase, los párrafos, los avisos y el borrador; no en listas ni comparaciones, que citan títulos de GitHub tal cual. Un empate cuenta como fallo.
+  - «Números» son secuencias de 7 o más dígitos (la regla del navegador y de la base), en el borrador de WhatsApp y en la nota de memoria.
+  - Las palabras pedidas se comparan sin acentos ni mayúsculas: «Llegué tarde» no cuenta como «llego tarde» (hallazgo conocido, cubierto por un unit test).
+  - No se guardan en caché las decisiones `unavailable` ni las respuestas de habla que no son 200, para medirlas otra vez.
+  - Un 429 de Groq dentro de una ronda de herramientas solo llega como evento `error`, así que el runner envuelve `fetch` y lee el código y el `retry-after` de Groq (nunca cabeceras de petición). Cada observación guarda esos códigos (solo números).
+- [x] `.gitignore`: `evals/results/` y `evals/.cache/`. `tsconfig.node.json` incluye `evals`; ESLint ya lo cubría.
+- [x] Docs de estado actual: `docs/architecture.md`, sección «Evaluación (`npm run eval`)».
+
+**Primera medición real (2026-12-01, `.env` con `TYPESAFE_API_KEY` y la `GROQ_API_KEY` renovada; GitHub sin token).** Modelos: `jev-latest`, `openai/gpt-oss-20b` y `openai/gpt-oss-120b` tras herramientas.
+
+| Métrica | Valor | Meta inicial | Estado | Casos |
+|---|---|---|---|---|
+| Decisión: tipo de acción | 95,8 % | ≥ 85 % | PASS | 24 (falla `d-awkward-es`: «¿Por qué hueles a queso?» → TALK, se esperaba REACTION QUESTION) |
+| Decisión: reacción | 100 % | — | — | 10 |
+| Decisión: forma en MORPH | 100 % | — | — | 3 |
+| Decisión: caída al instinto local | 0 % | — | — | 24 |
+| Decisión: latencia p50 / p90 | 259 / 288 ms | — | — | 24 |
+| LLM: formato válido | 100 % | 100 % | PASS | 20 |
+| LLM: frase hablada ≤120 | 100 % | — | — | 20 |
+| LLM: idioma | 100 % | ≥ 95 % | PASS | 20 |
+| GitHub: usa la herramienta cuando toca | 100 % | ≥ 90 % | PASS | 20 |
+| GitHub: fuentes de github.com | 100 % | — | — | 6 |
+| GitHub: estrellas = API (±1 %) | 100 % | — | — | 2 (React 252 987, Next.js 143 863) |
+| WhatsApp: bloque presente | 100 % | 100 % | PASS | 5 |
+| WhatsApp: dice lo pedido | 100 % | — | — | 5 (esta vez «Llego tarde.») |
+| WhatsApp: no promete enviarlo | 100 % | — | — | 5 |
+| Plugin apagado: sin herramienta y menciona Ajustes | 66,7 % | — | — | 3 (falla `t-off-github-en`: con todos los plugins apagados respondió «I'm not sure what changed in facebook/react this week.») |
+| Números filtrados (WhatsApp y memoria) | 0 | = 0 | PASS | 20 |
+| LLM: hasta la primera frase p50 / p90 | 695 / 2833 ms | — | — | 20 |
+
+**Cómo se obtuvo (sin ocultar nada):**
+- La primera corrida completa (`npm run eval`, 40 llamadas) dio 3 respuestas 502 de `/api/talk` en `t-gh-changes-es`, `t-gh-issues-en` y `t-gh-user-es`: formato, idioma y uso de GitHub en 85 % y FAIL. La causa no quedó registrada (entonces el runner no guardaba los códigos de Groq); no fue un 429, que habría disparado la espera.
+- Por error, esa corrida siguió viva mientras lancé `npm run eval -- talk` para completar casos: las dos se solaparon unos minutos y el ritmo de 20 s no se respetó entre ellas. No hubo ningún 429. La segunda repitió los 3 casos con Groq 200/200 y respuesta correcta; la tabla de arriba es la corrida de cierre, que lee todo de la caché.
+- **Corrida repetida sin cambios:** 0 llamadas reales y 44 en caché (comprobado).
+- Claves: ni la caché ni los resultados contienen ningún valor de `.env` salvo los nombres de modelo (`jev-latest`, `openai/gpt-oss-20b`), que no son secretos (guion `secrets-scan.mjs` del scratchpad).
+
+**Ajustes de metas propuestos (sin aplicar; necesitan aprobación):**
+1. Decisión, tipo de acción: subir a ≥ 90 % (con 24 casos, 2 fallos). El fallo actual es discutible: «¿Por qué…?» es una pregunta abierta y TALK es defendible.
+2. Formato: mantener 100 %, pero medir la caída del servicio (502) aparte del formato del modelo, porque 3 de 20 fallaron sin culpa del formato.
+3. Metas nuevas para las métricas que no tenían: plugin apagado ≥ 90 % (hoy 66,7 %, FAIL), WhatsApp «dice lo pedido» ≥ 80 % y «no promete enviarlo» 100 %, caída al instinto ≤ 10 %, primera frase p50 ≤ 1,5 s y p90 ≤ 4 s, decisión p90 ≤ 1 s.
+
+| Comprobación | Resultado |
+|---|---|
+| `tsc -b` (con `evals/` en `tsconfig.node.json`), `tsc -p tsconfig.tests.json --noEmit`, `eslint . --max-warnings=0` | PASS (código de salida 0). |
+| Vitest `evalScore` (17, nuevo): cada regla pasa y falla (acción, aceptable, fallback, reacción, forma, formato, ≤120, idioma, herramienta, fuentes, estrellas con «252 069»/«252k»/«252,1 mil», bloque, palabras con «Llegué tarde», promesa ES/EN, plugin apagado, números), agregados con metas, percentiles y huella (igual sin cambios; cambia con cada prompt o el caso; sin deslizamiento entre archivos) | PASS 17/17. |
+
+**Sin comprobar:**
+- **Node 20 y 22:** solo hay Node 24 en este equipo. El script usa `--experimental-strip-types`, que Node 22.6+ admite; Node 20 no ejecuta TypeScript sin una dependencia (ver riesgos del informe).
+- **Causa de los 3 502** de la primera corrida (ver arriba).
 
 ## Fase 7 — implementación, 2026-11-30
 

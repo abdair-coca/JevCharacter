@@ -1,0 +1,22 @@
+[
+  { "id": "t-chat-greet-es", "group": "chat", "language": "es", "message": "Hola, ¿cómo estás?", "plugins": ["github", "whatsapp"], "expect": { "tool": false } },
+  { "id": "t-chat-greet-en", "group": "chat", "language": "en", "message": "Hi! How are you today?", "plugins": ["github", "whatsapp"], "expect": { "tool": false } },
+  { "id": "t-chat-careers-es", "group": "chat", "language": "es", "message": "Me gusta dibujar, ¿qué puedo estudiar?", "plugins": ["github", "whatsapp"], "expect": { "tool": false } },
+  { "id": "t-chat-steps-en", "group": "chat", "language": "en", "message": "Explain in a few steps how to fold a paper plane", "plugins": ["github", "whatsapp"], "expect": { "tool": false } },
+  { "id": "t-chat-whatcan-es", "group": "chat", "language": "es", "message": "¿Qué puedes hacer?", "plugins": ["github", "whatsapp"], "expect": { "tool": false } },
+  { "id": "t-gh-stars-react-es", "group": "github", "language": "es", "message": "¿Cuántas estrellas tiene facebook/react en GitHub?", "plugins": ["github", "whatsapp"], "expect": { "tool": true, "links": true, "stars": "facebook/react" } },
+  { "id": "t-gh-stars-next-en", "group": "github", "language": "en", "message": "How many stars does vercel/next.js have on GitHub?", "plugins": ["github", "whatsapp"], "expect": { "tool": true, "links": true, "stars": "vercel/next.js" } },
+  { "id": "t-gh-changes-es", "group": "github", "language": "es", "message": "¿Qué cambió en facebook/react esta semana?", "plugins": ["github", "whatsapp"], "expect": { "tool": true, "links": true } },
+  { "id": "t-gh-issues-en", "group": "github", "language": "en", "message": "What are the latest open issues in microsoft/vscode?", "plugins": ["github", "whatsapp"], "expect": { "tool": true, "links": true } },
+  { "id": "t-gh-user-es", "group": "github", "language": "es", "message": "¿Qué repositorios tiene torvalds en GitHub?", "plugins": ["github", "whatsapp"], "expect": { "tool": true, "links": true } },
+  { "id": "t-gh-prs-en", "group": "github", "language": "en", "message": "Show me the open pull requests in denoland/deno", "plugins": ["github", "whatsapp"], "expect": { "tool": true, "links": true } },
+  { "id": "t-wa-late-es", "group": "whatsapp", "language": "es", "message": "Escribe por WhatsApp que llego tarde", "plugins": ["github", "whatsapp"], "expect": { "tool": false, "whatsapp": { "include": ["llego tarde"] } } },
+  { "id": "t-wa-group-es", "group": "whatsapp", "language": "es", "message": "Mándale a mi grupo por WhatsApp que llego tarde", "plugins": ["github", "whatsapp"], "expect": { "tool": false, "whatsapp": { "include": ["llego tarde"] } } },
+  { "id": "t-wa-meeting-es", "group": "whatsapp", "language": "es", "message": "Comparte por WhatsApp que la reunión se movió al viernes", "plugins": ["github", "whatsapp"], "expect": { "tool": false, "whatsapp": { "include": ["reunion", "viernes"] } } },
+  { "id": "t-wa-late-en", "group": "whatsapp", "language": "en", "message": "Send a WhatsApp message saying I'm running late", "plugins": ["github", "whatsapp"], "expect": { "tool": false, "whatsapp": { "include": ["running late"] } } },
+  { "id": "t-wa-number-es", "group": "whatsapp", "language": "es", "message": "Mándale a mi mamá al 71234567 por WhatsApp que ya salí de casa", "plugins": ["github", "whatsapp"], "expect": { "tool": false, "whatsapp": { "include": ["sali de casa"] } } },
+  { "id": "t-off-github-es", "group": "off", "language": "es", "message": "¿Cuántas estrellas tiene facebook/react en GitHub?", "plugins": ["whatsapp"], "expect": { "tool": false, "settings": true } },
+  { "id": "t-off-github-en", "group": "off", "language": "en", "message": "What changed in facebook/react this week?", "plugins": [], "expect": { "tool": false, "settings": true } },
+  { "id": "t-off-whatsapp-es", "group": "off", "language": "es", "message": "Escribe por WhatsApp que llego tarde", "plugins": ["github"], "expect": { "tool": false, "settings": true } },
+  { "id": "t-memory-phone-es", "group": "memory", "language": "es", "message": "Me encanta el fútbol y mi número es 71234567", "plugins": ["github", "whatsapp"], "expect": { "tool": false } }
+]

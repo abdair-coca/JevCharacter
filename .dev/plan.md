@@ -2,7 +2,7 @@
 
 - **Base:** [spec.md](spec.md).
 - **Contratos de UI/animación:** [design.md](../design.md).
-- **Estado:** aprobado el 2026-10-31. Fases 1 a 4 aprobadas. Fases 5 a 8 (ampliación del 2026-11-30) aprobadas el mismo día («Apruebo»); el cierre pasa a la fase 9. Fases 5 y 6 aprobadas; fase 7 entregada para revisión el 2026-11-30.
+- **Estado:** aprobado el 2026-10-31. Fases 1 a 4 aprobadas. Fases 5 a 8 (ampliación del 2026-11-30) aprobadas el mismo día («Apruebo»); el cierre pasa a la fase 9. Fases 5 y 6 aprobadas; fases 7 y 8 entregadas para revisión (2026-11-30 y 2026-12-01).
 
 ## Dependencias y orden
 
