@@ -21,6 +21,9 @@
     },
     "api/speak.ts": {
       "maxDuration": 15
+    },
+    "api/check-key.ts": {
+      "maxDuration": 10
     }
   }
 }

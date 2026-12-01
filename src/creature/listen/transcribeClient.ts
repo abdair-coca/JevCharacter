@@ -1,3 +1,4 @@
+import { keyStatusStore } from "../brain/keyStatusStore";
 import { SpeechKeyRequiredError } from "../brain/speechClient";
 import { GROQ_KEY_HEADER, type SpeechLanguage } from "../brain/speechProtocol";
 import { TRANSCRIPT_MAX_CHARS } from "./listenProtocol";
@@ -27,9 +28,13 @@ export async function transcribePhrase({ wav, language, apiKey, signal }: Transc
     body: JSON.stringify({ audio: bytesToBase64(wav), language }),
     signal,
   });
-  if (response.status === 401) throw new SpeechKeyRequiredError();
+  if (response.status === 401) {
+    if (apiKey) keyStatusStore.report("groq", apiKey, "rejected");
+    throw new SpeechKeyRequiredError();
+  }
   if (response.status === 429) throw new TranscribeQuotaError();
   if (!response.ok) throw new Error("Transcription unavailable");
+  if (apiKey) keyStatusStore.report("groq", apiKey, "active");
   const body: unknown = await response.json();
   const text = typeof body === "object" && body !== null && "text" in body ? body.text : null;
   if (typeof text !== "string") throw new Error("Invalid transcription");

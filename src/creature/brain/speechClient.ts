@@ -1,3 +1,4 @@
+import { keyStatusStore } from "./keyStatusStore";
 import { acceptsBlock, clampText, parseBlock, parseMemoryNote, SPEECH_SPOKEN_MAX_CHARS, type SpeechBlock, type SpeechReply } from "./speechBlocks";
 import {
   GROQ_KEY_HEADER,
@@ -75,8 +76,12 @@ export async function streamSpeechReply({ message, language, history, memory: no
     signal.throwIfAborted();
   }
 
-  if (response.status === 401) throw new SpeechKeyRequiredError();
+  if (response.status === 401) {
+    if (apiKey) keyStatusStore.report("groq", apiKey, "rejected");
+    throw new SpeechKeyRequiredError();
+  }
   if (response.status === 429) throw new SpeechRateError();
+  if (response.ok && apiKey) keyStatusStore.report("groq", apiKey, "active");
   if (!response.ok) throw new Error("Speech response unavailable");
   if (!response.body) throw new Error("Speech stream unavailable");
 

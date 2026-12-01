@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPanel from "../src/features/settings/SettingsPanel";
 import { clearGroqKey, readGroqKey } from "../src/creature/brain/groqKeyStore";
 import { clearGeminiKey, readGeminiKey } from "../src/creature/brain/geminiKeyStore";
-import { voiceProblem } from "../src/creature/voice/geminiVoice";
+import { keyStatusStore } from "../src/creature/brain/keyStatusStore";
 import { accountStore } from "../src/features/account/accountStore";
 import { preferencesStore } from "../src/stores/preferencesStore";
 
@@ -13,6 +13,9 @@ vi.mock("../src/lib/motionTokens", () => ({ useUiMotion: () => ({ duration: 0 })
 const KEY = "gsk_test_visible_key_1234567890";
 const NO_KEY = "Sin clave, Jev no puede generar respuestas habladas.";
 const GOOGLE_KEY = "AIza_test_visible_key_1234567890";
+const CHECKING = "Comprobando la clave…";
+const GROQ_ACTIVE = "Activa: Jev puede hablar y escucharte.";
+const VOICE_ACTIVE = "Activa: Jev habla con su voz.";
 const groq = () => within(screen.getByRole("region", { name: "Clave de Groq" }));
 const voice = () => within(screen.getByRole("region", { name: "Voz de Jev (Google)" }));
 
@@ -24,7 +27,8 @@ beforeEach(() => {
   window.localStorage.clear();
   clearGroqKey();
   clearGeminiKey();
-  voiceProblem.clear();
+  keyStatusStore.reset();
+  window.sessionStorage.clear();
   preferencesStore.setState({ language: "es", theme: "light", themePreference: "system", sound: true, jevColor: "violet" });
 });
 
@@ -106,60 +110,116 @@ describe("settings panel", () => {
     expect(preferencesStore.getState()).toMatchObject({ language: "en", theme: "light" });
   });
 
-  it("saves a well-formed Groq key in this browser, empties the field and keeps focus inside", async () => {
+  it("puts the keys first, in their own group that says which one Jev needs", () => {
+    render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
+    const regions = screen.getAllByRole("region");
+    expect(regions[0].getAttribute("aria-labelledby")).toBe(screen.getByRole("heading", { name: "Claves" }).id);
+    expect(within(regions[0]).getByText("Con la clave de Groq, Jev habla y te escucha. La de Google es opcional: le da su voz.")).toBeTruthy();
+    expect(within(regions[0]).getByRole("region", { name: "Clave de Groq" })).toBeTruthy();
+    expect(within(regions[0]).getByRole("region", { name: "Voz de Jev (Google)" })).toBeTruthy();
+  });
+
+  it("saves a well-formed Groq key, tests it with /api/check-key and says it is active", async () => {
+    const fetchMock = answerChecks({ groq: "active" });
     render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
     expect(groq().getByRole("status").textContent).toBe(NO_KEY);
     const input = screen.getByLabelText("Clave API") as HTMLInputElement;
     expect(input.type).toBe("password");
     fireEvent.change(input, { target: { value: `  ${KEY}  ` } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar clave" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar" }));
     expect(readGroqKey()).toBe(KEY);
     expect(window.localStorage.getItem("jevling.groqKey")).toBe(JSON.stringify(KEY));
     expect(input.value).toBe("");
-    expect(groq().getByRole("status").textContent).toBe("Clave guardada en este navegador.");
+    expect(groq().getByRole("status").textContent).toBe(CHECKING);
+    await waitFor(() => expect(groq().getByRole("status").textContent).toBe(GROQ_ACTIVE));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/check-key");
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("x-groq-api-key")).toBe(KEY);
+    expect(JSON.parse(String(init?.body))).toEqual({ provider: "groq" });
     expect(screen.getByRole("button", { name: "Borrar clave" })).toBeTruthy();
     // The save button is disabled now; focus must not fall back to the page, or Escape stops working.
     await waitFor(() => expect(document.activeElement).toBe(input));
   });
 
-  it("explains, folded under the Groq key, how to get one, linking to Groq's console in a new tab", () => {
+  it("says when Groq rejects the key, or when it could not be checked", async () => {
+    answerChecks({ groq: "rejected" });
+    render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Clave API"), { target: { value: KEY } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar" }));
+    await waitFor(() => expect(groq().getByRole("status").textContent).toBe("Groq rechazó la clave. Revisa que la copiaste entera o crea otra."));
+    expect(groq().getByRole("status").getAttribute("data-status")).toBe("rejected");
+
+    // Offline: the key stays saved and the next real reply settles it.
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
+    fireEvent.change(screen.getByLabelText("Clave API"), { target: { value: `${KEY}x` } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar" }));
+    await waitFor(() => expect(groq().getByRole("status").textContent).toBe("Clave guardada. No pude comprobarla ahora; se confirmará cuando Jev la use."));
+    expect(readGroqKey()).toBe(`${KEY}x`);
+  });
+
+  it("opens the guide while there is no key, linking to Groq's console in a new tab", async () => {
+    answerChecks({ groq: "active" });
     render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
     const guide = screen.getByText("¿Cómo consigo mi clave?").closest("details")!;
-    expect(guide.open).toBe(false);
+    expect(guide.open).toBe(true);
     expect([...guide.querySelectorAll("li")].map(step => step.textContent)).toEqual([
       "Abre la consola de Groq (se abre en otra pestaña) ↗ e inicia sesión. Crear la cuenta es gratis.",
       "En «API Keys», pulsa «Create API Key».",
       "Ponle un nombre, como «Jev», y copia la clave. Empieza con gsk_ y Groq solo la muestra una vez.",
-      "Pégala en el campo de abajo y pulsa «Guardar clave».",
+      "Pégala en el campo de abajo y pulsa «Guardar y probar».",
     ]);
     const link = guide.querySelector("a")!;
     expect(link.href).toBe("https://console.groq.com/keys");
     expect(link.target).toBe("_blank");
     expect(link.rel).toBe("noopener noreferrer");
+
+    fireEvent.change(screen.getByLabelText("Clave API"), { target: { value: KEY } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar" }));
+    await waitFor(() => expect(guide.open).toBe(false));
   });
 
   it("rejects a malformed key, saves nothing and points the error at the field", () => {
     render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
     const input = screen.getByLabelText("Clave API");
     fireEvent.change(input, { target: { value: "corta" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar clave" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar" }));
     expect(readGroqKey()).toBeNull();
     expect(window.localStorage.getItem("jevling.groqKey")).toBeNull();
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(input.getAttribute("aria-describedby")).toBe(screen.getByText("Revisa la clave: debe tener entre 20 y 200 caracteres, sin espacios.").id);
   });
 
-  it("removes the saved key and reports that Jev has none again", () => {
+  it("refuses a key pasted in the other provider's field and says where it goes", () => {
+    const fetchMock = answerChecks({});
+    render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Clave API"), { target: { value: GOOGLE_KEY } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar" }));
+    expect(readGroqKey()).toBeNull();
+    expect(groq().getByText("Esa parece una clave de Google (empieza con AIza). Va en «Voz de Jev (Google)».")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Clave de voz"), { target: { value: KEY } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar clave de voz" }));
+    expect(readGeminiKey()).toBeNull();
+    expect(voice().getByText("Esa parece una clave de Groq (empieza con gsk_). Va en «Clave de Groq».")).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("removes the saved key and reports that Jev has none again", async () => {
+    answerChecks({ groq: "active" });
     render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Clave API"), { target: { value: KEY } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar clave" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar" }));
+    await waitFor(() => expect(groq().getByRole("status").textContent).toBe(GROQ_ACTIVE));
     fireEvent.click(screen.getByRole("button", { name: "Borrar clave" }));
     expect(readGroqKey()).toBeNull();
     expect(window.localStorage.getItem("jevling.groqKey")).toBeNull();
     expect(groq().getByRole("status").textContent).toBe(NO_KEY);
+    expect(screen.queryByRole("button", { name: "Borrar clave" })).toBeNull();
   });
 
-  it("keeps Jev's voice key apart: saved in this browser, with Google's free-tier note", async () => {
+  it("keeps Jev's voice key apart: saved in this browser, tested, with Google's free-tier note", async () => {
+    answerChecks({ gemini: "active" });
     render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
     expect(voice().getByRole("status").textContent).toBe("Sin clave, Jev habla con sus pitidos.");
     expect(voice().getByText("En el nivel gratuito, Google puede usar el texto que Jev dice para mejorar sus productos.")).toBeTruthy();
@@ -167,11 +227,11 @@ describe("settings panel", () => {
     const input = screen.getByLabelText("Clave de voz") as HTMLInputElement;
     expect(input.type).toBe("password");
     fireEvent.change(input, { target: { value: GOOGLE_KEY } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar clave de voz" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar clave de voz" }));
     expect(readGeminiKey()).toBe(GOOGLE_KEY);
     expect(window.localStorage.getItem("jevling.geminiKey")).toBe(JSON.stringify(GOOGLE_KEY));
     expect(readGroqKey()).toBeNull();
-    expect(voice().getByRole("status").textContent).toBe("Clave guardada en este navegador. Jev habla con su voz.");
+    await waitFor(() => expect(voice().getByRole("status").textContent).toBe(VOICE_ACTIVE));
     await waitFor(() => expect(document.activeElement).toBe(input));
 
     fireEvent.click(screen.getByRole("button", { name: "Borrar clave de voz" }));
@@ -187,18 +247,30 @@ describe("settings panel", () => {
     expect(link.rel).toBe("noopener noreferrer");
   });
 
-  it("says when Google refuses the saved voice key, and a new key clears it", () => {
+  it("says when Google refuses the voice key or its quota ran out, and a new key is tested again", async () => {
+    answerChecks({ gemini: "rejected" });
     render(<SettingsPanel onClose={vi.fn()} onOpenMemory={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Clave de voz"), { target: { value: GOOGLE_KEY } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar clave de voz" }));
-    act(() => voiceProblem.report("rejected"));
-    expect(voice().getByRole("status").textContent).toBe("Google rechazó la clave. Mientras tanto, Jev habla con sus pitidos.");
-    act(() => voiceProblem.report("quota"));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar clave de voz" }));
+    await waitFor(() => expect(voice().getByRole("status").textContent).toBe("Google rechazó la clave. Mientras tanto, Jev habla con sus pitidos."));
+    // A real reply that ran into the daily quota.
+    act(() => keyStatusStore.report("gemini", GOOGLE_KEY, "limited"));
     expect(voice().getByRole("status").textContent).toBe("Se agotó la cuota gratuita de Google por ahora. Jev habla con sus pitidos hasta que se renueve.");
 
+    answerChecks({ gemini: "active" });
     fireEvent.change(screen.getByLabelText("Clave de voz"), { target: { value: `${GOOGLE_KEY}x` } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar clave de voz" }));
-    expect(voiceProblem.read()).toBeNull();
-    expect(voice().getByRole("status").textContent).toBe("Clave guardada en este navegador. Jev habla con su voz.");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar y probar clave de voz" }));
+    await waitFor(() => expect(voice().getByRole("status").textContent).toBe(VOICE_ACTIVE));
   });
 });
+
+/** Answers /api/check-key with the given result per provider; `unknown` when none is given. */
+function answerChecks(results: Partial<Record<"groq" | "gemini", string>>) {
+  const fetchMock = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+    const { provider } = JSON.parse(String(init?.body)) as { provider: "groq" | "gemini" };
+    const status = results[provider] ?? "unknown";
+    return Promise.resolve(new Response(JSON.stringify({ status }), { status: status === "active" ? 200 : 401 }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}

@@ -5,6 +5,10 @@ import SiteHeader from "../src/components/SiteHeader";
 import { preferencesStore } from "../src/stores/preferencesStore";
 import { openSettings, settingsDialogStore } from "../src/stores/settingsDialogStore";
 import { diagnosticsStore } from "../src/stores/diagnosticsStore";
+import { clearGroqKey, saveGroqKey } from "../src/creature/brain/groqKeyStore";
+import { keyStatusStore } from "../src/creature/brain/keyStatusStore";
+
+const KEY = "gsk_test_visible_key_1234567890";
 
 vi.mock("../src/lib/motionTokens", () => ({ useUiMotion: () => ({ duration: 0 }), useThemeIconMotion: () => ({ turn: 0, scale: 1 }), useOrganicMotion: () => ({ spring: { duration: 0 } }) }));
 afterEach(cleanup);
@@ -12,6 +16,29 @@ beforeEach(() => {
   preferencesStore.setState({ language: "es", theme: "light", themePreference: "system", sound: true });
   settingsDialogStore.setState({ open: false, memory: false, opener: null });
   diagnosticsStore.setState({ active: false });
+  // A saved key whose check cannot run (tests have no network) lights no dot: the gear keeps its plain name.
+  window.sessionStorage.clear();
+  saveGroqKey(KEY);
+  keyStatusStore.reset();
+});
+
+describe("key dot on the gear", () => {
+  it("lights while the Groq key is missing or rejected, and names why", async () => {
+    clearGroqKey();
+    keyStatusStore.reset();
+    render(<SiteHeader route="/about" />);
+    const gear = screen.getByRole("button", { name: "Ajustes: falta la clave de Groq" });
+    expect(gear.querySelector(".settings-toggle__dot")?.getAttribute("aria-hidden")).toBe("true");
+
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ status: "rejected" }), { status: 401 }))));
+    act(() => { saveGroqKey(KEY); });
+    await waitFor(() => expect(gear.getAttribute("aria-label")).toBe("Ajustes: Groq rechazó la clave"));
+    expect(gear.querySelector(".settings-toggle__dot")).not.toBeNull();
+
+    act(() => keyStatusStore.report("groq", KEY, "active"));
+    expect(gear.getAttribute("aria-label")).toBe("Ajustes");
+    expect(gear.querySelector(".settings-toggle__dot")).toBeNull();
+  });
 });
 
 describe("header preference controls", () => {

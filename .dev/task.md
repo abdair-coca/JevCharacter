@@ -4,15 +4,58 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 
 ## Retoma aquí
 
-- **Fase activa:** fase 5 (Cierre), sin empezar. Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
+- **Ampliación (2026-11-30):** el usuario pidió claves más fáciles y visibles, entender GitHub y WhatsApp, métricas de evaluación del modelo de decisión y del LLM y cuidar el rate limit de Groq. En el quiz eligió las cuatro opciones recomendadas: comprobar la clave más un indicador; ejemplos tocables; script con reglas contra las APIs reales; límite cuidado en las evaluaciones y en la app. Escritas en `spec.md` (sección 5) y `plan.md` (fases 5 a 8; el cierre pasa a la 9). Aprobadas el 2026-11-30 («Apruebo»).
+- **Fase activa:** fase 5 (Claves claras), **entregada para revisión** el 2026-11-30 (ver «Fase 5 — implementación»). La fase 6 empieza solo tras su aprobación. Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
 - **Aprobaciones:** spec, plan, cambio de reglas y `@supabase/supabase-js` aprobados el 2026-10-31 («Aprobado, empieza fase 1»). Propuestas: se mantienen la ventana de 8 s y los interruptores de plugins; se descartan el apagado tras 5 min y «Borrar mi cuenta».
 - **Siguiente acción exacta:**
-  1. Empezar la fase 5 cuando el usuario lo pida. Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
+  1. Tras la aprobación de la fase 5, empezar la fase 6 (Plugins explicados). Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
+  2. **Solo el usuario:** la `GROQ_API_KEY` de `.env` ya no vale (Groq responde 401 `invalid_api_key`). Hace falta una clave nueva para probar «Activa» con Groq real y, sobre todo, para la evaluación de la fase 8.
   2. Para tener login en producción, a pedido: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en Vercel y `vercel deploy --prod`.
 - **Quiz de la fase 2 (2026-11-01):** voz «Puck» (animada); prueba real con `GEMINI_API_KEY` en `.env.local`, usada solo por un script del scratchpad que no se commitea.
 - **Estado del código:** fases 1 a 4 en GitHub (push pedido por el usuario el 2026-11-02). Producción quedó en `4773bfc`, desplegado por esos push, sin las variables `VITE_SUPABASE_*`: allí no aparece el login. Desde `1596ba6` un push ya no despliega. El SDD anterior («Jev compañero con memoria») se aprobó y se vació en `fb6b966`.
 - **Verificación de las fases 1 a 4 (2026-11-03):** hallazgos abajo. El usuario pidió «arregla todo y si tienes dudas preguntame».
-- **Correcciones (2026-11-03):** hechas y comprobadas, ver «Correcciones de los hallazgos». Sin push. Falta lo que solo puede hacer el usuario.
+- **Correcciones (2026-11-03):** hechas y comprobadas, ver «Correcciones de los hallazgos». El commit `cc1e72f` ya está en `origin/main` (comprobado el 2026-11-30). Falta lo que solo puede hacer el usuario.
+
+## Fase 5 — implementación, 2026-11-30
+
+- [x] **Antes de codificar (doc y prueba real):**
+  - Groq documenta `GET https://api.groq.com/openai/v1/models` con `Bearer`, 401 ante una clave inválida y `retry-after` solo en el 429. No dice si listar gasta cuota.
+  - Gemini documenta `GET /v1beta/models` como un endpoint de metadatos de solo lectura que solo confirma que la clave existe, así que un 200 no garantiza que la voz funcione. No documenta el código de una clave inválida.
+  - Medido con el `.env`: Gemini real 200; Gemini falsa o basura 400 `INVALID_ARGUMENT`/`API_KEY_INVALID`; Groq falsa 401 `invalid_api_key`. **La `GROQ_API_KEY` de `.env` (bien formada, `gsk_`, 56 caracteres; es la única en `.env`/`.env.local`) también da 401: está revocada o caducada.**
+- [x] `api/check-key.ts` (6.ª función):
+  - `{provider}` exacto y la clave en su cabecera; una clave mal formada → 401 `rejected` sin llamar al proveedor.
+  - Lista de modelos con `AbortSignal.timeout(4000)`. Groq 401/403 y Google 400/401/403 → `rejected`; 429 → `limited`; lo demás o la red → `unknown` (502).
+  - 10 por minuto por IP, y ese 429 propio no lleva `status`. Sin logs.
+  - Montado en `vite.config.ts`; `vercel.json` le da 10 s.
+- [x] `speechProtocol.ts`: `KEY_PROVIDERS`, `KEY_HEADERS` y `KEY_CHECK_RESULTS`, compartidos por la API y el navegador.
+- [x] `creature/brain/keyStatusStore.ts` (nuevo):
+  - Estado por proveedor; se inicia con el primer suscriptor (la cabecera, en cualquier vista).
+  - Comprueba una vez por pestaña. El resultado, salvo `unknown`, queda en `sessionStorage` (`jevling.keyStatus`) con un hash FNV-1a, nunca la clave.
+  - Comprueba al guardar, reutiliza la comprobación en curso de la misma clave y deja ganar a la de una clave más nueva.
+  - `report` desde el uso real, ignorado si la clave ya cambió.
+- [x] Uso real:
+  - `speechClient` y `transcribeClient` marcan Groq `rejected` (401 con clave) o `active` (respuesta correcta); un 429 no cambia el estado.
+  - `geminiVoice` deja `voiceProblem` y avisa con `report` inyectable: 401 → `rejected`, 429 → `limited`, voz correcta → `active`.
+- [x] Ajustes:
+  - Grupo «Claves» al principio. `KeySection` muestra un punto de color más el texto de cada estado, «Guardar y probar» y la guía abierta mientras no hay clave.
+  - Una clave del otro proveedor (`AIza…`/`gsk_…`) se rechaza y el aviso dice dónde va.
+  - Textos ES/EN; la ayuda dice que la clave viaja también para comprobarla.
+- [x] Cabecera: punto con `--color-status-warning` (token nuevo: el naranja de Jev mezclado con el color del texto) mientras Groq falta o es rechazada, y nombre accesible «Ajustes: falta la clave de Groq» o «Ajustes: Groq rechazó la clave». Google no lo enciende.
+- [x] Docs de estado actual: `AGENTS.md` (regla de claves: `/api/check-key` y `jevling.keyStatus`), `docs/architecture.md` y `docs/interaction.md`. `design.md` (Ajustes y el punto del engranaje) queda para la fase 9, como en las fases anteriores.
+
+| Comprobación | Resultado |
+|---|---|
+| `tsc -b`, `tsc -p tsconfig.tests.json --noEmit`, `eslint . --max-warnings=0` | PASS (código de salida 0). |
+| Vitest nuevos y cambiados: `apiCheckKey` (19, nuevo), `keyStatusStore` (11, nuevo), `siteHeader` (+1), `settingsPanel` (claves reescritas, +3) y `geminiVoice` (aviso por `report`) | PASS 71/71 en las 5 suites. |
+| `vitest run --changed --maxWorkers=4` (todo lo que importa los archivos tocados) | 351/352 en 26 archivos. **FAIL previo:** `homeSession.test.tsx:115` («tapping his body cuts his voice») también falla 3/3 en `HEAD` con los cambios guardados en un stash. No lo causa esta fase; sin corregir, fuera de alcance. |
+| `vite build` a una carpeta del scratchpad | PASS: `index` 388,27 kB (gzip 125,68 kB), +6,4 kB; `SettingsPanel` 8,44 kB. El bundle no contiene `api.groq.com` ni la URL de modelos de Gemini. De los valores de `.env`, solo aparece `SUPABASE_URL`, que es la URL pública que el navegador ya usa (`VITE_SUPABASE_URL`). |
+| `/api/check-key` real (handler del proyecto vía Vite, script del scratchpad) | Gemini `.env` → 200 `active` (531 ms); Gemini falsa → 401 `rejected`; mal formada → 401 sin llamada (1 ms); Groq falsa → 401 `rejected`; Groq `.env` → 401 `rejected` (clave revocada, ver arriba). Ninguna respuesta contiene la clave. |
+| Navegador real (Chromium, dev server, `/api/check-key` real, escritorio claro y móvil oscuro 390 px) | PASS: sin clave, «Ajustes: falta la clave de Groq» y punto; una clave falsa pasa a «Groq rechazó la clave…» con 1 sola llamada a `/api/check-key` y el engranaje cambia a «Ajustes: Groq rechazó la clave»; el diálogo no desborda. Capturas revisadas. |
+
+**Sin comprobar:**
+- **Groq `active` real:** necesita una clave válida del usuario. Lo cubren los unit tests.
+- **Que listar modelos no gaste frases de Gemini:** la doc lo describe como un endpoint de metadatos; la cuota solo se ve en AI Studio.
+- **Suites e2e y CI:** no se corren, por la regla del usuario.
 
 ## Correcciones de los hallazgos — 2026-11-03
 

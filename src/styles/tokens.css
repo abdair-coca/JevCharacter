@@ -103,6 +103,8 @@
   --color-control-edge: color-mix(in srgb, var(--color-accent) 76%, var(--color-border));
   --color-status-active: var(--jev-color-secondary); --color-status-local: var(--jev-color-primary);
   --color-status-error: var(--jev-pink);
+  /* Something to set up (a missing key): Jev's orange, pulled toward the text color so it holds contrast in both themes. */
+  --color-status-warning: color-mix(in srgb, var(--jev-skin-orange) 80%, var(--color-foreground));
   /* shadcn roles point to the same semantic palette. */
   --background: var(--color-background); --foreground: var(--color-foreground);
   --card: var(--color-surface); --card-foreground: var(--color-foreground);

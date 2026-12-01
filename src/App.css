@@ -28,6 +28,9 @@
 .preferences, .language-switch { display: flex; align-items: center; gap: var(--space-1); }
 .preferences { gap: var(--space-3); }
 .theme-toggle.ui-button { border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-accent); box-shadow: var(--shadow-control); }
+/* The gear's dot: a key to set up. A ring of the surface keeps it apart from the button's edge. */
+.settings-toggle { position: relative; }
+.settings-toggle__dot { position: absolute; top: 0; right: 0; width: var(--space-3); height: var(--space-3); border-radius: var(--radius-pill); background: var(--color-status-warning); box-shadow: 0 0 0 var(--focus-width) var(--color-surface); }
 .theme-toggle__icons { position: relative; display: block; width: var(--size-icon); height: var(--size-icon); }
 .theme-toggle__icons svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .language-switch { position: relative; isolation: isolate; gap: 0; border: var(--border-thin) solid var(--color-border); border-radius: var(--radius-pill); padding: var(--space-1); background: var(--color-surface); }

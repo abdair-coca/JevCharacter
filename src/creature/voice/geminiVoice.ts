@@ -1,37 +1,15 @@
-import { useSyncExternalStore } from "react";
 import { appAudio, type AudioCore } from "../../lib/audioCore";
 import { readGeminiKey } from "../brain/geminiKeyStore";
+import { keyStatusStore } from "../brain/keyStatusStore";
 import { GEMINI_KEY_HEADER, SPEECH_AUDIO_SAMPLE_RATE, type SpeechLanguage } from "../brain/speechProtocol";
 import { jevVoice, type VoiceEngine } from "./voiceEngine";
 
 /** Past this without audio, Jev chirps the sentence himself. */
 const FIRST_AUDIO_TIMEOUT_MS = 3_000;
 
-/** Why the saved Google key is not giving Jev a voice right now; Ajustes shows it. */
-export type VoiceProblem = "rejected" | "quota" | null;
-
-let problem: VoiceProblem = null;
-const listeners = new Set<() => void>();
-
-function setProblem(next: VoiceProblem) {
-  if (problem === next) return;
-  problem = next;
-  for (const listener of listeners) listener();
-}
-
-export const voiceProblem = {
-  read: () => problem,
-  report: setProblem,
-  clear: () => setProblem(null),
-  subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => { listeners.delete(listener); };
-  },
-};
-
-export function useVoiceProblem() {
-  return useSyncExternalStore(voiceProblem.subscribe, voiceProblem.read, voiceProblem.read);
-}
+/** What a reply learned about the Google key: it gave Jev a voice, Google refused it, or its quota ran out. */
+export type VoiceKeyReport = (key: string, status: "active" | "rejected" | "limited") => void;
+const reportGeminiKey: VoiceKeyReport = (key, status) => keyStatusStore.report("gemini", key, status);
 
 /** `/api/speak` answered without audio. */
 export class VoiceRequestError extends Error {
@@ -98,13 +76,15 @@ type GeminiVoiceOptions = {
   core?: Pick<AudioCore, "audible">;
   readKey?: () => string | null;
   stream?: typeof streamVoice;
+  /** Ajustes shows what it learns. */
+  report?: VoiceKeyReport;
 };
 
 /**
  * Jev's spoken voice: with the visitor's Google key a finished sentence is said by Gemini after Jev's
  * signature chirp; without a key, muted, or when Gemini fails or is slow, Jev chirps it as always.
  */
-export function createGeminiVoice({ engine = jevVoice, core = appAudio, readKey = readGeminiKey, stream = streamVoice }: GeminiVoiceOptions = {}) {
+export function createGeminiVoice({ engine = jevVoice, core = appAudio, readKey = readGeminiKey, stream = streamVoice, report = reportGeminiKey }: GeminiVoiceOptions = {}) {
   let request: AbortController | null = null;
   const cancel = () => {
     request?.abort();
@@ -135,7 +115,7 @@ export function createGeminiVoice({ engine = jevVoice, core = appAudio, readKey 
         if (controller.signal.aborted) return;
         if (started) handle.finish();
         else handle.fallback(text);
-        if (!failed) setProblem(null);
+        if (!failed) report(apiKey, "active");
       };
       stream({
         text, language, apiKey, signal: controller.signal,
@@ -148,8 +128,8 @@ export function createGeminiVoice({ engine = jevVoice, core = appAudio, readKey 
           handle.play(samples, SPEECH_AUDIO_SAMPLE_RATE);
         },
       }).then(() => settle(false), (error: unknown) => {
-        if (error instanceof VoiceRequestError && error.status === 401) setProblem("rejected");
-        if (error instanceof VoiceRequestError && error.status === 429) setProblem("quota");
+        if (error instanceof VoiceRequestError && error.status === 401) report(apiKey, "rejected");
+        if (error instanceof VoiceRequestError && error.status === 429) report(apiKey, "limited");
         settle(true);
       });
     },

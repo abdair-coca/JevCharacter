@@ -30,5 +30,16 @@ export function parseGroqKey(value: unknown): string | null {
 /** Google keys pass the same shape check; the provider is the one that accepts or rejects them. */
 export const parseGeminiKey = parseGroqKey;
 
+/** The providers whose key the visitor keeps in Ajustes. */
+export const KEY_PROVIDERS = ["groq", "gemini"] as const;
+export type KeyProvider = (typeof KEY_PROVIDERS)[number];
+export const isKeyProvider = (value: unknown): value is KeyProvider => KEY_PROVIDERS.some(provider => provider === value);
+export const KEY_HEADERS: Record<KeyProvider, string> = { groq: GROQ_KEY_HEADER, gemini: GEMINI_KEY_HEADER };
+
+/** What `/api/check-key` learned from the provider: the key works, was refused, works but is at its limit, or could not be told. */
+export const KEY_CHECK_RESULTS = ["active", "rejected", "limited", "unknown"] as const;
+export type KeyCheckResult = (typeof KEY_CHECK_RESULTS)[number];
+export const isKeyCheckResult = (value: unknown): value is KeyCheckResult => KEY_CHECK_RESULTS.some(result => result === value);
+
 /** Jev's voice arrives as headerless 16-bit mono PCM at this rate. */
 export const SPEECH_AUDIO_SAMPLE_RATE = 24_000;

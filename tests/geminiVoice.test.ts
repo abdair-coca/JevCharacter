@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GEMINI_KEY_HEADER, SPEECH_AUDIO_SAMPLE_RATE } from "../src/creature/brain/speechProtocol";
-import { createGeminiVoice, createPcmDecoder, streamVoice, VoiceRequestError, voiceProblem } from "../src/creature/voice/geminiVoice";
+import { createGeminiVoice, createPcmDecoder, streamVoice, VoiceRequestError } from "../src/creature/voice/geminiVoice";
 import type { SpeechHandle } from "../src/creature/voice/voiceEngine";
 
 const KEY = "AIza_test_visible_key_1234567890";
@@ -49,13 +49,13 @@ function controlledStream() {
 
 function voiceWith(stream: typeof streamVoice, key: string | null = KEY, audible = true) {
   const { engine, handle } = fakeEngine();
-  const voice = createGeminiVoice({ engine, core: { audible: () => audible }, readKey: () => key, stream });
-  return { voice, engine, handle };
+  const report = vi.fn();
+  const voice = createGeminiVoice({ engine, core: { audible: () => audible }, readKey: () => key, stream, report });
+  return { voice, engine, handle, report };
 }
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-beforeEach(() => voiceProblem.clear());
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -124,21 +124,22 @@ describe("Jev's Gemini voice", () => {
 
   it.each([
     [401, "rejected"],
-    [429, "quota"],
+    [429, "limited"],
     [502, null],
-  ])("chirps the sentence when Gemini answers %i, and Ajustes learns %s", async (status, problem) => {
+  ])("chirps the sentence when Gemini answers %i, and Ajustes learns the key is %s", async (status, learned) => {
     const { stream, control } = controlledStream();
-    const { voice, handle } = voiceWith(stream);
+    const { voice, handle, report } = voiceWith(stream);
     voice.speak("home-1", "Hola.", true);
     control.reject(new VoiceRequestError(status));
     await flush();
     expect(handle.fallback).toHaveBeenCalledWith("Hola.");
-    expect(voiceProblem.read()).toBe(problem);
+    if (learned) expect(report).toHaveBeenCalledExactlyOnceWith(KEY, learned);
+    else expect(report).not.toHaveBeenCalled();
   });
 
-  it("a working voice clears the problem Ajustes showed", async () => {
+  it("a working voice tells Ajustes the key is active", async () => {
     const { stream, control } = controlledStream();
-    const { voice } = voiceWith(stream);
+    const { voice, report } = voiceWith(stream);
     voice.speak("home-1", "Hola.", true);
     control.reject(new VoiceRequestError(429));
     await flush();
@@ -146,7 +147,7 @@ describe("Jev's Gemini voice", () => {
     control.onAudio(new Float32Array([0.1]));
     control.resolve();
     await flush();
-    expect(voiceProblem.read()).toBeNull();
+    expect(report.mock.calls).toEqual([[KEY, "limited"], [KEY, "active"]]);
   });
 
   it("chirps when the first audio is too slow, and ignores what arrives later", async () => {

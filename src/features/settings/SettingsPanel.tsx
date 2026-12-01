@@ -6,7 +6,6 @@ import { JEV_COLOR_IDS } from "../../character/jevColors";
 import { geminiKeyStore } from "../../creature/brain/geminiKeyStore";
 import { groqKeyStore } from "../../creature/brain/groqKeyStore";
 import { SPEECH_PLUGINS, type SpeechPlugin } from "../../creature/brain/speechProtocol";
-import { useVoiceProblem, voiceProblem as voiceProblemStore } from "../../creature/voice/geminiVoice";
 import { useTranslation } from "../../i18n/useTranslation";
 import { appAudio } from "../../lib/audioCore";
 import { useOrganicMotion, useUiMotion } from "../../lib/motionTokens";
@@ -21,7 +20,6 @@ import "./settings.css";
 const FOCUSABLE = "button, [href], input, textarea, select, [tabindex]:not([tabindex='-1'])";
 const GROQ_KEYS_URL = "https://console.groq.com/keys";
 const GEMINI_KEYS_URL = "https://aistudio.google.com/apikey";
-const clearVoiceProblem = () => voiceProblemStore.clear();
 const PLUGIN_TEXT = {
   github: { name: "pluginGithub", help: "pluginGithubHelp" },
   whatsapp: { name: "pluginWhatsapp", help: "pluginWhatsappHelp" },
@@ -35,7 +33,7 @@ type Props = {
   diagnostics?: { active: boolean; onToggle: () => void };
 };
 
-/** Ajustes: Jev's sound, color, memory and diagnostics, the account, the interface language and the visitor's own Groq and Google keys. Modal over the page. */
+/** Ajustes: the visitor's own Groq and Google keys first, then Jev's sound, color, memory and diagnostics, the account, the interface language and the plugins. Modal over the page. */
 export default function SettingsPanel({ onClose, onOpenMemory, diagnostics }: Props) {
   const t = useTranslation();
   const language = usePreferences(state => state.language);
@@ -51,9 +49,9 @@ export default function SettingsPanel({ onClose, onOpenMemory, diagnostics }: Pr
   const headingId = useId();
   const jevTitleId = useId();
   const pluginsTitleId = useId();
+  const keysTitleId = useId();
   const panel = useRef<HTMLDivElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
-  const voiceProblem = useVoiceProblem();
 
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
 
@@ -95,6 +93,14 @@ export default function SettingsPanel({ onClose, onOpenMemory, diagnostics }: Pr
           <h2 ref={heading} id={headingId} tabIndex={-1}>{t.settingsTitle}</h2>
           <button type="button" className="reply__close" onClick={onClose} aria-label={t.settingsClose}><CloseIcon /></button>
         </header>
+
+        {/* First, because without the Groq key Jev can neither speak nor listen. */}
+        <section className="settings__group settings__group--keys" aria-labelledby={keysTitleId}>
+          <h3 id={keysTitleId}>{t.keysTitle}</h3>
+          <p className="settings__help">{t.keysHelp}</p>
+          <KeySection provider="groq" store={groqKeyStore} keysUrl={GROQ_KEYS_URL} placeholder="gsk_…" />
+          <KeySection provider="gemini" store={geminiKeyStore} keysUrl={GEMINI_KEYS_URL} placeholder="AIza…" notes={[t.geminiLimit, t.geminiPrivacy]} />
+        </section>
 
         <button type="button" className="settings__switch" aria-pressed={sound} onClick={toggleSound}>
           <span>{t.sound}</span>
@@ -145,10 +151,6 @@ export default function SettingsPanel({ onClose, onOpenMemory, diagnostics }: Pr
             </div>
           ))}
         </section>
-
-        <KeySection provider="groq" store={groqKeyStore} keysUrl={GROQ_KEYS_URL} placeholder="gsk_…" />
-        <KeySection provider="gemini" store={geminiKeyStore} keysUrl={GEMINI_KEYS_URL} placeholder="AIza…" notes={[t.geminiLimit, t.geminiPrivacy]}
-          problem={voiceProblem === "rejected" ? t.geminiRejected : voiceProblem === "quota" ? t.geminiQuota : null} onSaved={clearVoiceProblem} />
       </m.div>
     </div>,
     document.body,

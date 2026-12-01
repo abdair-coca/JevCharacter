@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useRef } from "react";
+import { useKeyStatus } from "../creature/brain/keyStatusStore";
 import { useTranslation } from "../i18n/useTranslation";
 import { navigate, type PageRoute, type Route } from "../navigation/routes";
 import { usePreferences } from "../stores/preferencesStore";
@@ -32,6 +33,10 @@ export default function SiteHeader({ route }: { route: PageRoute }) {
   const memoryOpen = useMemoryOpen();
   const diagnosticsActive = useDiagnosticsActive();
   const settingsButton = useRef<HTMLButtonElement | null>(null);
+  // Without a working Groq key Jev can neither speak nor listen: the gear says so from every view.
+  // The Google key is optional (Jev chirps without it), so it never lights the dot.
+  const groqStatus = useKeyStatus("groq");
+  const keyAlert = groqStatus === "missing" ? t.settingsNeedsKey : groqStatus === "rejected" ? t.settingsKeyRejected : null;
   // Focus goes back to whatever opened the panel, or to the gear when that control is gone.
   const onSettingsClose = useCallback(() => {
     const opener = closeSettings();
@@ -79,7 +84,8 @@ export default function SiteHeader({ route }: { route: PageRoute }) {
                 </m.svg>
               </span>
             </Button>
-            <Button ref={settingsButton} className="theme-toggle settings-toggle" variant="ghost" size="icon" aria-label={t.settings} aria-haspopup="dialog" title={t.settings} onClick={(event) => openSettings(event.currentTarget)}>
+            <Button ref={settingsButton} className="theme-toggle settings-toggle" variant="ghost" size="icon" aria-label={keyAlert ?? t.settings} aria-haspopup="dialog" title={keyAlert ?? t.settings} onClick={(event) => openSettings(event.currentTarget)}>
+              {keyAlert && <span className="settings-toggle__dot" aria-hidden="true" />}
               <span className="theme-toggle__icons" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="3" />

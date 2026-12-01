@@ -130,6 +130,7 @@ const localDevApi = (): Plugin => ({
     // A heard phrase travels as base64 WAV: up to 15 s of 16 kHz audio.
     mountHandler('/api/transcribe', '/api/transcribe.ts', 700_000);
     mountHandler('/api/speak', '/api/speak.ts');
+    mountHandler('/api/check-key', '/api/check-key.ts');
   },
 })
 
