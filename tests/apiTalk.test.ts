@@ -247,6 +247,28 @@ describe("/api/talk", () => {
     await handler(request(validBody), response.response);
     expect(response.statusCode).toBe(429);
     expect(response.writes.join("")).toContain("Speech quota exceeded");
+    // Without Groq's own wait, Home still counts one down.
+    expect(response.headers.get("Retry-After")).toBe("20");
+  });
+
+  it.each([["7", "7"], ["2.3", "3"], ["300", "60"], ["soon", "20"]])("pasa el retry-after %s de Groq como Retry-After %s", async (upstream, forwarded) => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 429, headers: { "retry-after": upstream } }))));
+    const response = apiResponse();
+    await handler(request(validBody), response.response);
+    expect(response.statusCode).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe(forwarded);
+  });
+
+  it("su propio límite dice cuánto falta para que acabe la ventana", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(200_000);
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => groqResponse([spoken("Bien."), "data: [DONE]\n\n"])));
+    const client = `retry-${crypto.randomUUID()}`;
+    for (let index = 0; index < 12; index++) await handler(request(validBody, client), apiResponse().response);
+    clock.mockReturnValue(244_500);
+    const limited = apiResponse();
+    await handler(request(validBody, client), limited.response);
+    expect(limited.statusCode).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBe("16");
   });
 
   it("ignora GROQ_API_KEY del entorno: solo cuenta la clave de la petición", async () => {

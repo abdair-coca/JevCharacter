@@ -19,6 +19,7 @@ import {
   isSpeechLanguage,
   isSpeechPlugin,
   parseGroqKey,
+  retryAfterSeconds,
   SPEECH_HISTORY_LIMIT,
   SPEECH_MESSAGE_MAX_CHARS,
   SPEECH_PLUGINS,
@@ -113,7 +114,8 @@ function clientKey(request: ApiRequest) {
   return request.socket.remoteAddress || "unknown";
 }
 
-function isRateLimited(key: string) {
+/** 0 while this client may ask; past its limit, the whole seconds until its window ends. */
+function rateLimitWait(key: string) {
   const now = Date.now();
   if (rateBuckets.size > 500) {
     for (const [id, bucket] of rateBuckets) {
@@ -124,10 +126,10 @@ function isRateLimited(key: string) {
   const bucket = rateBuckets.get(key);
   if (!bucket || now - bucket.startedAt >= RATE_WINDOW_MS) {
     rateBuckets.set(key, { startedAt: now, count: 1 });
-    return false;
+    return 0;
   }
   bucket.count += 1;
-  return bucket.count > MAX_REQUESTS_PER_WINDOW;
+  return bucket.count > MAX_REQUESTS_PER_WINDOW ? Math.max(1, Math.ceil((bucket.startedAt + RATE_WINDOW_MS - now) / 1000)) : 0;
 }
 
 function emit(response: ApiResponse, event: string, payload: unknown) {
@@ -145,10 +147,19 @@ class ToolUseFailedError extends Error {
 
 /** Groq's limit on this key: 8000 tokens a minute on its free tier, about 5 messages (measured 2026-11-03). */
 class UpstreamLimitError extends Error {
-  constructor() {
+  /** Seconds Groq asked to wait, already capped. */
+  readonly retryAfter: number;
+  constructor(retryAfter: number) {
     super("Upstream rate limit");
     this.name = "UpstreamLimitError";
+    this.retryAfter = retryAfter;
   }
+}
+
+/** Groq's 429, passed on with the wait it named so Home can count it down. */
+function limited(response: ApiResponse, retryAfter: number) {
+  response.setHeader("Retry-After", String(retryAfter));
+  return response.status(429).json({ error: "Speech quota exceeded" });
 }
 
 /** «facebook/react», «microsoft/vscode #345431» or «vercel/next.js @a1b2c3d» from a GitHub page. */
@@ -247,7 +258,10 @@ export default async function handler(request: ApiRequest, response: ApiResponse
   if (request.method !== "POST") {
     return response.status(405).json({ error: "Method not allowed" });
   }
-  if (isRateLimited(clientKey(request))) {
+  // The server's own limit also says how long to wait: the rest of this client's window, not a guess.
+  const wait = rateLimitWait(clientKey(request));
+  if (wait > 0) {
+    response.setHeader("Retry-After", String(wait));
     return response.status(429).json({ error: "Speech rate exceeded" });
   }
 
@@ -305,7 +319,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     const upstream = await complete(messages, "auto");
 
     if (upstream.status === 401) return response.status(401).json({ error: "Speech key rejected" });
-    if (upstream.status === 429) return response.status(429).json({ error: "Speech quota exceeded" });
+    if (upstream.status === 429) return limited(response, retryAfterSeconds(upstream.headers.get("retry-after")));
     if (!upstream.ok || !upstream.body) {
       return response.status(502).json({ error: "Speech unavailable" });
     }
@@ -455,7 +469,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       } catch (error) {
         if (!(error instanceof ToolUseFailedError) || spoken !== null) throw error;
         const retry = await complete(history, "omit", stage);
-        if (retry.status === 429) throw new UpstreamLimitError();
+        if (retry.status === 429) throw new UpstreamLimitError(retryAfterSeconds(retry.headers.get("retry-after")));
         if (!retry.ok || !retry.body) throw new Error("Speech unavailable after a refused tool call", { cause: error });
         return read(retry.body);
       }
@@ -516,7 +530,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       emit(response, "error", {});
       response.end();
     } else if (error instanceof UpstreamLimitError) {
-      response.status(429).json({ error: "Speech quota exceeded" });
+      limited(response, error.retryAfter);
     } else {
       response.status(502).json({ error: "Speech unavailable" });
     }

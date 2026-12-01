@@ -7,7 +7,8 @@ import { useTranslation } from "../i18n/useTranslation";
 import { useFeedbackScale, useOrganicMotion, useUiMotion } from "../lib/motionTokens";
 import { Button } from "./ui/button";
 
-export type ListenControl = { status: HandsFreeStatus; notice: HandsFreeNotice; heard: string; onToggle: () => void };
+/** `pause`: seconds left on Groq's Whisper pause; what the microphone hears meanwhile is dropped. */
+export type ListenControl = { status: HandsFreeStatus; notice: HandsFreeNotice; heard: string; pause?: number; onToggle: () => void };
 
 type Props = {
   context: string;
@@ -19,17 +20,20 @@ type Props = {
   listen?: ListenControl;
   /** Whether the field holds a draft; Home hides its suggestions while you write. */
   onDraftChange?: (hasText: boolean) => void;
+  /** Groq asked the chat to wait: sending is off, but the field keeps its draft and stays editable. */
+  sendPaused?: boolean;
 };
 
 type Messages = ReturnType<typeof useTranslation>;
 
 const NOTICE_TEXT: Record<Exclude<HandsFreeNotice, null>, keyof Messages> = {
-  denied: "listenDenied", noMic: "listenNoMic", unsupported: "listenUnsupported", needsKey: "listenNeedsKey", keyRejected: "listenKeyRejected", quota: "listenQuota",
+  denied: "listenDenied", noMic: "listenNoMic", unsupported: "listenUnsupported", needsKey: "listenNeedsKey", keyRejected: "listenKeyRejected",
 };
 
 function ListenLine({ listen, t }: { listen: ListenControl; t: Messages }) {
-  const { status, notice, heard } = listen;
+  const { status, notice, heard, pause = 0 } = listen;
   if (notice) return <>{t[NOTICE_TEXT[notice]]}</>;
+  if (pause > 0 && status !== "off") return <>{t.listenPaused.replace("{seconds}", String(pause))}</>;
   if (status === "starting") return <>{t.listenStarting}</>;
   if (status === "hearing") return <>{t.listenHearing}</>;
   if (status === "transcribing") return <>{t.listenTranscribing}</>;
@@ -37,7 +41,7 @@ function ListenLine({ listen, t }: { listen: ListenControl; t: Messages }) {
   return null;
 }
 
-export default function ContextWhisper({ context, onSubmit, onClear, status = "observing", listen, onDraftChange }: Props) {
+export default function ContextWhisper({ context, onSubmit, onClear, status = "observing", listen, onDraftChange, sendPaused = false }: Props) {
   const t = useTranslation();
   const [value, setValue] = useState("");
   const [sent, setSent] = useState(false);
@@ -51,7 +55,8 @@ export default function ContextWhisper({ context, onSubmit, onClear, status = "o
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const next = value.trim();
-    if (!next) return;
+    // Enter during Groq's pause keeps the draft: nothing goes out until the visitor sends it again.
+    if (!next || sendPaused) return;
     onSubmit(next);
     setValue("");
     onDraftChange?.(false);
@@ -82,7 +87,7 @@ export default function ContextWhisper({ context, onSubmit, onClear, status = "o
           )}
           {/* whileTap makes a plain div focusable; the button inside is the only tab stop. */}
           <m.div className="whisper__send-wrap" tabIndex={-1} whileTap={{ scale: motion.reduced ? 1 : motion.pressScale }} transition={motion.spring}>
-            <Button className="whisper__send" type="submit" size="icon" disabled={!hasText} aria-label={t.send}>
+            <Button className="whisper__send" type="submit" size="icon" disabled={!hasText || sendPaused} aria-label={t.send}>
               <AnimatePresence mode="wait" initial={false}>
                 {/* On send the arrow shoots off the way it points, then the check settles in. */}
                 <m.span key={sent ? "received" : "send"} initial={{ opacity: 0, scale: motion.reduced ? 1 : motion.revealScale }} animate={{ opacity: 1, scale: 1 }}
@@ -104,7 +109,8 @@ export default function ContextWhisper({ context, onSubmit, onClear, status = "o
       </div>
       <span className="sr-only" role="status">{sent ? t.received : ""}</span>
       {/* Only notices and what Jev heard are announced, not every phrase it starts hearing. */}
-      {listen && <span className="sr-only" role="status">{listen.notice ? t[NOTICE_TEXT[listen.notice]] : listen.heard ? `${t.listenHeard} ${listen.heard}` : ""}</span>}
+      {/* The pause is announced once, without its countdown. */}
+      {listen && <span className="sr-only" role="status">{listen.notice ? t[NOTICE_TEXT[listen.notice]] : listen.status !== "off" && (listen.pause ?? 0) > 0 ? t.listenQuota : listen.heard ? `${t.listenHeard} ${listen.heard}` : ""}</span>}
     </div>
   );
 }

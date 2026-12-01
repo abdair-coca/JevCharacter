@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { SpeechKeyRequiredError, streamSpeechReply } from "../src/creature/brain/speechClient";
+import { groqCooldown } from "../src/creature/brain/groqCooldown";
+import { SpeechKeyRequiredError, SpeechRateError, streamSpeechReply } from "../src/creature/brain/speechClient";
 
 function event(name: string, data: unknown) {
   return `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -60,6 +61,15 @@ describe("streamSpeechReply", () => {
     const failure = streamSpeechReply({ message: "hola", language: "es", history: [], signal: new AbortController().signal, ...callbacks() });
     await expect(failure).rejects.toThrow("Speech response unavailable");
     await expect(failure).rejects.not.toBeInstanceOf(SpeechKeyRequiredError);
+  });
+
+  it("un 429 empieza la pausa del chat con el Retry-After del servidor, sin tocar la de Whisper", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response('{"error":"Speech quota exceeded"}', { status: 429, headers: { "Retry-After": "14" } })));
+    await expect(streamSpeechReply({ message: "hola", language: "es", history: [], signal: new AbortController().signal, ...callbacks() }))
+      .rejects.toBeInstanceOf(SpeechRateError);
+    expect(groqCooldown.read("chat")).toBe(14);
+    expect(groqCooldown.read("whisper")).toBe(0);
+    groqCooldown.reset();
   });
 
   it("no envía cabecera de clave cuando el visitante no ha guardado ninguna", async () => {

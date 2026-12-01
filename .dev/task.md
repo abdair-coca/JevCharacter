@@ -5,16 +5,44 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 ## Retoma aquí
 
 - **Ampliación (2026-11-30):** el usuario pidió claves más fáciles y visibles, entender GitHub y WhatsApp, métricas de evaluación del modelo de decisión y del LLM y cuidar el rate limit de Groq. En el quiz eligió las cuatro opciones recomendadas: comprobar la clave más un indicador; ejemplos tocables; script con reglas contra las APIs reales; límite cuidado en las evaluaciones y en la app. Escritas en `spec.md` (sección 5) y `plan.md` (fases 5 a 8; el cierre pasa a la 9). Aprobadas el 2026-11-30 («Apruebo»).
-- **Fase activa:** fase 6 (Plugins explicados), **entregada para revisión** el 2026-11-30 (ver «Fase 6 — implementación»). La fase 7 empieza solo tras su aprobación. Fase 5 aprobada el 2026-11-30 («Hazlo»). Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
+- **Fase activa:** fase 7 (Límite de Groq en la app), **entregada para revisión** el 2026-11-30 (ver «Fase 7 — implementación»). Fase 6 aprobada el 2026-11-30, al pedir delegar las demás implementaciones («delega a otro agente para que haga las demas implementaciones»); con esa delegación siguen las fases 8 y 9. Fase 5 aprobada el 2026-11-30 («Hazlo»). Fase 4 aprobada («si funciona, cierra la fase 4 y pushea», 2026-11-02). Fase 1 aprobada («continua con la fase dos»), sin prueba real con micrófono pero con Whisper real (ver fase 2). Fase 2 aprobada («esta bien, sigue con la fase 3», 2026-11-01). Fase 3 aprobada («continua con la fase 4, ya estan los datos en .env», 2026-11-01).
 - **Aprobaciones:** spec, plan, cambio de reglas y `@supabase/supabase-js` aprobados el 2026-10-31 («Aprobado, empieza fase 1»). Propuestas: se mantienen la ventana de 8 s y los interruptores de plugins; se descartan el apagado tras 5 min y «Borrar mi cuenta».
 - **Siguiente acción exacta:**
-  1. Tras la aprobación de la fase 6, empezar la fase 7 (Límite de Groq en la app). Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
+  1. Fase 8 (Evaluación), por la delegación. Se verifica solo con los unit tests afectados, sin CI/CD ni e2e.
   2. La `GROQ_API_KEY` de `.env` se renovó el 2026-11-30 (la anterior daba 401 `invalid_api_key`) y responde 200: sirve para la evaluación de la fase 8.
   2. Para tener login en producción, a pedido: `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` en Vercel y `vercel deploy --prod`.
 - **Quiz de la fase 2 (2026-11-01):** voz «Puck» (animada); prueba real con `GEMINI_API_KEY` en `.env.local`, usada solo por un script del scratchpad que no se commitea.
 - **Estado del código:** fases 1 a 4 en GitHub (push pedido por el usuario el 2026-11-02). Producción quedó en `4773bfc`, desplegado por esos push, sin las variables `VITE_SUPABASE_*`: allí no aparece el login. Desde `1596ba6` un push ya no despliega. El SDD anterior («Jev compañero con memoria») se aprobó y se vació en `fb6b966`.
 - **Verificación de las fases 1 a 4 (2026-11-03):** hallazgos abajo. El usuario pidió «arregla todo y si tienes dudas preguntame».
 - **Correcciones (2026-11-03):** hechas y comprobadas, ver «Correcciones de los hallazgos». El commit `cc1e72f` ya está en `origin/main` (comprobado el 2026-11-30). Falta lo que solo puede hacer el usuario.
+
+## Fase 7 — implementación, 2026-11-30
+
+- [x] **Aprobación previa:** fase 6 aprobada el 2026-11-30, al pedir delegar las demás implementaciones («delega a otro agente para que haga las demas implementaciones»). Las fases 7, 8 y 9 se hicieron seguidas por esa delegación; cada una queda con su commit para revisión.
+- [x] `speechProtocol.retryAfterSeconds`: lee `Retry-After` en segundos, redondea hacia arriba, mínimo 1 y tope 60; sin cabecera, ilegible o negativa, 20. La comparten la API (desde Groq) y el navegador (desde `/api/talk` y `/api/transcribe`).
+- [x] `api/talk.ts` y `api/transcribe.ts`:
+  - El 429 de Groq responde 429 con `Retry-After` (también el del reintento de `/api/talk` sin herramientas).
+  - **Decisión: su propio límite por IP también lo lleva**, con lo que le queda a la ventana de ese cliente. Motivo: es la espera exacta; sin ella el cliente usaría 20 s, que pueden ser pocos (el siguiente envío vuelve a dar 429) o demasiados.
+- [x] `creature/brain/groqCooldown.ts` (nuevo): pausas `chat` y `whisper` por separado; `start` conserva una pausa más larga en curso; un temporizador baja los segundos uno a uno y se detiene al terminar; `useGroqPause` con `useSyncExternalStore`, como `keyStatusStore`.
+- [x] `speechClient` y `transcribeClient` leen la cabecera del 429 y empiezan la pausa de su límite.
+- [x] Home, chat:
+  - **Aviso reutilizado:** el `rateLimited` de `useSpeechSession` dura lo que dura la pausa (se deriva de ella, sin efectos). `BrainHUD` muestra en su lugar «Groq necesita una pausa · N s» (EN «Groq needs a break · N s»); el lector de pantalla oye una sola vez el texto de siempre (`speechRateLimited`), sin la cuenta.
+  - `ContextWhisper.sendPaused`: enviar desactivado y Enter no envía; el campo sigue editable y conserva el borrador.
+  - **Decisión, sugerencias y ejemplos de Ajustes:** `submitContext` de Home no envía nada durante la pausa, por cualquier vía. Las sugerencias se ocultan (antes ya lo hacían, porque el aviso ocupa su sitio). Los ejemplos de Ajustes › Plugins se desactivan y su etiqueta muestra la misma cuenta atrás, en lugar de guardarse para después: así nada sale solo al terminar.
+  - Manos libres trata la pausa del chat como «Jev ocupado»: lo oído se descarta antes de transcribirlo, porque no se podría enviar y gastaría cuota de Whisper.
+- [x] Manos libres, Whisper: descarta lo oído antes de transcribir, también la frase en cola; la línea dice «En pausa · N s» (EN «Paused · N s») y el lector de pantalla oye una vez `listenQuota`. El aviso `quota` desaparece: lo sustituye la pausa, que termina sola.
+- [x] Docs de estado actual: `docs/architecture.md` (`groqCooldown`, `speechClient`, `useHandsFree`, `api/talk.ts`, `api/transcribe.ts`) y `docs/interaction.md` (aviso de límite, manos libres y ejemplos).
+
+| Comprobación | Resultado |
+|---|---|
+| `tsc -b`, `tsc -p tsconfig.tests.json --noEmit`, `eslint . --max-warnings=0` | PASS (código de salida 0). |
+| Vitest nuevos y cambiados: `groqCooldown` (15, nuevo: `retryAfterSeconds` con 12 valores, cuenta y fin con fake timers, chat y Whisper separados, pausa más larga), `groqPause` (4, nuevo: Home completa con `/api/talk` 429 real del cliente, cuenta 2 → 1 → fin, enviar desactivado, campo editable, Enter no envía y nada se reenvía; ejemplos de Ajustes; línea de manos libres), `apiTalk` (+5: sin `retry-after`, 7, 2.3, 300 → 60, ilegible, límite propio), `apiTranscribe` (+5), `handsFree` (pausa contada y sin transcribir durante la pausa), `speechClient` (+1), `speechSession` (aviso que termina con la pausa) | PASS 170/170 en los 7 archivos. |
+| `vitest run --changed --maxWorkers=4` | 393/394 en 29 archivos; el único FAIL es `homeSession.test.tsx:115`, el previo conocido. |
+| `vite build` a una carpeta del scratchpad | PASS: `index` 393,87 kB (gzip 127,69 kB), +1,8 kB; `SettingsPanel` 9,11 kB. |
+
+**Sin comprobar:**
+- **Un 429 real de Groq con su `retry-after`:** provocarlo gastaría la cuota de la clave a propósito. Los tests cubren la cabecera; la fase 8 la usa ante un 429 real si aparece.
+- **Navegador real:** no se abrió; la fase se verifica con unit tests, como pide el usuario. Suites e2e y CI: no se corren, por su regla.
 
 ## Fase 6 — implementación, 2026-11-30
 

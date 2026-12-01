@@ -4,6 +4,7 @@ import { m } from "motion/react";
 import { Button } from "../../components/ui/button";
 import { JEV_COLOR_IDS } from "../../character/jevColors";
 import { geminiKeyStore } from "../../creature/brain/geminiKeyStore";
+import { useGroqPause } from "../../creature/brain/groqCooldown";
 import { groqKeyStore } from "../../creature/brain/groqKeyStore";
 import { SPEECH_PLUGINS } from "../../creature/brain/speechProtocol";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -42,6 +43,7 @@ export default function SettingsPanel({ onClose, onOpenMemory, onTryExample, dia
   const setJevColor = usePreferences(state => state.setJevColor);
   const plugins = usePreferences(state => state.plugins);
   const setPlugin = usePreferences(state => state.setPlugin);
+  const chatPause = useGroqPause("chat");
   const transition = useUiMotion();
   const { spring } = useOrganicMotion();
   const headingId = useId();
@@ -155,13 +157,13 @@ export default function SettingsPanel({ onClose, onOpenMemory, onTryExample, dia
                   <p className="settings__help">{t[guide.doesNot]}</p>
                   <p className="settings__help settings__help--limit">{t[guide.limit]}</p>
                 </div>
-                {/* Examples go straight to Jev; with the plugin off they wait, and say how to try them. */}
+                {/* Examples go straight to Jev; with the plugin off, or during Groq's chat pause, they wait and say why. */}
                 <div className="settings__examples" role="group" aria-label={t[guide.examplesLabel]}>
-                  <span className="settings__examples-label">{on ? t.pluginTry : t.pluginTryOff}</span>
+                  <span className="settings__examples-label">{!on ? t.pluginTryOff : chatPause > 0 ? t.speechPaused.replace("{seconds}", String(chatPause)) : t.pluginTry}</span>
                   <ul>
                     {guide.examples.map(example => (
                       <li key={example}>
-                        <button type="button" className="settings__example" disabled={!on || !onTryExample} onClick={() => onTryExample?.(t[example])}>{t[example]}</button>
+                        <button type="button" className="settings__example" disabled={!on || !onTryExample || chatPause > 0} onClick={() => onTryExample?.(t[example])}>{t[example]}</button>
                       </li>
                     ))}
                   </ul>

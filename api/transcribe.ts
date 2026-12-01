@@ -1,4 +1,4 @@
-import { GROQ_KEY_HEADER, isSpeechLanguage, parseGroqKey, type SpeechLanguage } from "../src/creature/brain/speechProtocol.js";
+import { GROQ_KEY_HEADER, isSpeechLanguage, parseGroqKey, retryAfterSeconds, type SpeechLanguage } from "../src/creature/brain/speechProtocol.js";
 import {
   LISTEN_AUDIO_MAX_BYTES,
   LISTEN_SAMPLE_RATE,
@@ -86,7 +86,8 @@ function clientKey(request: ApiRequest) {
   return request.socket.remoteAddress || "unknown";
 }
 
-function isRateLimited(key: string) {
+/** 0 while this client may send; past its limit, the whole seconds until its window ends. */
+function rateLimitWait(key: string) {
   const now = Date.now();
   if (rateBuckets.size > 500) {
     for (const [id, bucket] of rateBuckets) {
@@ -97,10 +98,10 @@ function isRateLimited(key: string) {
   const bucket = rateBuckets.get(key);
   if (!bucket || now - bucket.startedAt >= RATE_WINDOW_MS) {
     rateBuckets.set(key, { startedAt: now, count: 1 });
-    return false;
+    return 0;
   }
   bucket.count += 1;
-  return bucket.count > MAX_REQUESTS_PER_WINDOW;
+  return bucket.count > MAX_REQUESTS_PER_WINDOW ? Math.max(1, Math.ceil((bucket.startedAt + RATE_WINDOW_MS - now) / 1000)) : 0;
 }
 
 /** True for text with nothing to say («.») and for what Whisper invents from noise. */
@@ -132,7 +133,10 @@ export default async function handler(request: ApiRequest, response: ApiResponse
   if (request.method !== "POST") {
     return response.status(405).json({ error: "Method not allowed" });
   }
-  if (isRateLimited(clientKey(request))) {
+  // The server's own limit also says how long to wait: the rest of this client's window, not a guess.
+  const wait = rateLimitWait(clientKey(request));
+  if (wait > 0) {
+    response.setHeader("Retry-After", String(wait));
     return response.status(429).json({ error: "Transcription rate exceeded" });
   }
 
@@ -161,7 +165,11 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       signal: abortController.signal,
     });
     if (upstream.status === 401) return response.status(401).json({ error: "Speech key rejected" });
-    if (upstream.status === 429) return response.status(429).json({ error: "Transcription quota exceeded" });
+    if (upstream.status === 429) {
+      // Passed on with the wait Groq named, so hands-free pauses instead of spending more of it.
+      response.setHeader("Retry-After", String(retryAfterSeconds(upstream.headers.get("retry-after"))));
+      return response.status(429).json({ error: "Transcription quota exceeded" });
+    }
     if (!upstream.ok) return response.status(502).json({ error: "Transcription unavailable" });
     const text = spokenText(await upstream.json());
     if (text === null) return response.status(502).json({ error: "Transcription unavailable" });

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { groqCooldown, useGroqPause } from "../brain/groqCooldown";
 import { groqKeyStore, readGroqKey } from "../brain/groqKeyStore";
 import { SpeechKeyRequiredError } from "../brain/speechClient";
 import type { SpeechLanguage } from "../brain/speechProtocol";
 import { MicUnavailableError, micSupported, startMicCapture, type MicCapture } from "./micCapture";
-import { TranscribeQuotaError, transcribePhrase } from "./transcribeClient";
+import { transcribePhrase } from "./transcribeClient";
 import { createVoiceActivityDetector, type VoiceSegment } from "./voiceActivity";
 import { encodeWav } from "./wav";
 import { matchWakeWord } from "./wakeWord";
@@ -12,7 +13,7 @@ import { matchWakeWord } from "./wakeWord";
 export const HANDS_FREE_REPLY_WINDOW_MS = 8_000;
 
 export type HandsFreeStatus = "off" | "starting" | "listening" | "hearing" | "transcribing";
-export type HandsFreeNotice = "denied" | "noMic" | "unsupported" | "needsKey" | "keyRejected" | "quota" | null;
+export type HandsFreeNotice = "denied" | "noMic" | "unsupported" | "needsKey" | "keyRejected" | null;
 
 type HandsFreeOptions = {
   /** Home is visible and conversational; false switches the microphone off. */
@@ -97,14 +98,15 @@ export function useHandsFree({ enabled, busy, speaking, language, onMessage, onS
         setNotice(readGroqKey() ? "keyRejected" : "needsKey");
         return;
       }
-      if (error instanceof TranscribeQuotaError) setNotice("quota");
-      // Any other failure drops this phrase; listening goes on.
+      // Groq's limit (TranscribeQuotaError) starts the Whisper pause, which the line counts down.
+      // That and any other failure drop this phrase; listening goes on.
     }
     if (session !== sessionRef.current) return;
     requestRef.current = null;
     const next = queuedRef.current;
     queuedRef.current = null;
-    if (next) void transcribe(next, session);
+    // A phrase queued before Groq asked for a pause is dropped with the rest.
+    if (next && groqCooldown.read("whisper") === 0) void transcribe(next, session);
     else setTranscribing(false);
   }, [deliver, stop]);
 
@@ -128,8 +130,9 @@ export function useHandsFree({ enabled, busy, speaking, language, onMessage, onS
         if (session !== sessionRef.current) return;
         const wasHearing = detector.speaking;
         for (const segment of detector.push(samples)) {
-          // Anything heard while Jev decided or talked is dropped whole, before it costs quota.
-          if (discard || busyRef.current) continue;
+          // Anything heard while Jev decided or talked, or while Groq asked Whisper to wait, is dropped
+          // whole, before it costs quota.
+          if (discard || busyRef.current || groqCooldown.read("whisper") > 0) continue;
           const phrase = { ...segment, replyWindow };
           if (requestRef.current) queuedRef.current = phrase;
           else void transcribe(phrase, session);
@@ -191,6 +194,8 @@ export function useHandsFree({ enabled, busy, speaking, language, onMessage, onS
       : hearing ? "hearing"
         : transcribing ? "transcribing"
           : "listening";
+  // Seconds left on Groq's Whisper pause: the microphone stays on and its line counts them down.
+  const pause = useGroqPause("whisper");
 
-  return { status, notice, heard, onToggle: toggle };
+  return { status, notice, heard, pause, onToggle: toggle };
 }

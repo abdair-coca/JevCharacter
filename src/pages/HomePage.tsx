@@ -24,6 +24,7 @@ import CreatureLoader from "../features/loading/CreatureLoader";
 import { useEnrollmentViewport } from "../features/enrollment/useEnrollmentViewport";
 import { useSpeechVoice } from "../creature/voice/useSpeechVoice";
 import { useHandsFree } from "../creature/listen/useHandsFree";
+import { groqCooldown, useGroqPause } from "../creature/brain/groqCooldown";
 import { homeVoice } from "../creature/voice/geminiVoice";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { ReplyCard } from "../features/reply/SpeechReply";
@@ -127,8 +128,11 @@ export default function HomePage({ active = true }: { active?: boolean }) {
   const [asked, setAsked] = useState(false);
   const [drafting, setDrafting] = useState(false);
   // `direct`: said to Jev by name through the microphone, or a suggestion or example, so it skips the decision.
+  // While Groq asks the chat to wait nothing goes out, from any path, and nothing is queued to go out later:
+  // the field keeps its draft, and suggestions and Ajustes examples are off for the pause.
+  const chatPause = useGroqPause("chat");
   const submitContext = (message: string, direct = false) => {
-    if (!running || enrollment.isOpen) return;
+    if (!running || enrollment.isOpen || groqCooldown.read("chat") > 0) return;
     setAsked(true);
     if (enrollment.tryOpen(message)) setDiagnostics(false);
     else brain.submitContext(message, { direct });
@@ -146,7 +150,7 @@ export default function HomePage({ active = true }: { active?: boolean }) {
     const task = window.setTimeout(sendAskedFromAjustes, 0);
     return () => window.clearTimeout(task);
   }, [askedFromAjustes, running, enrollment.isOpen]);
-  const showSuggestions = conversational && !asked && !drafting && !brain.userContext && !reply && !brain.speechCaption && brain.status !== "deciding";
+  const showSuggestions = conversational && chatPause === 0 && !asked && !drafting && !brain.userContext && !reply && !brain.speechCaption && brain.status !== "deciding";
   const jevBusy = brain.status === "deciding" || brain.speaking;
   const { interrupt: interruptBrain } = brain;
   const interruptJev = useCallback(() => {
@@ -155,7 +159,8 @@ export default function HomePage({ active = true }: { active?: boolean }) {
   }, [interruptBrain]);
   const handsFree = useHandsFree({
     enabled: conversational,
-    busy: jevBusy,
+    // A phrase heard during the chat pause could not be sent: it is dropped before Whisper spends quota on it.
+    busy: jevBusy || chatPause > 0,
     speaking: brain.speaking,
     language,
     onMessage: message => submitContext(message, true),
@@ -243,7 +248,7 @@ export default function HomePage({ active = true }: { active?: boolean }) {
           <p className="sr-only" role="status">{brain.speechNotice ? "" : brain.speechCaption?.complete ? brain.speechCaption.text : brain.speechTool === "github" ? t.toolGithub : ""}</p>
         </div>
         <m.div className="interaction-dock" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={transition}>
-          <ContextWhisper context={brain.userContext} onSubmit={submitContext} onClear={brain.clearContext} status={brain.status} listen={handsFree} onDraftChange={setDrafting} />
+          <ContextWhisper context={brain.userContext} onSubmit={submitContext} onClear={brain.clearContext} status={brain.status} listen={handsFree} onDraftChange={setDrafting} sendPaused={chatPause > 0} />
           <BrainHUD decision={brain.decision} status={brain.status} personality={brain.personality} speechNotice={brain.speechNotice} decisionInterrupted={brain.decisionInterrupted} />
         </m.div>
       </div>

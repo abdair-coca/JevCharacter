@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, m, useIsPresent } from "motion/react";
 import { REACTIONS, type BrainDecision, type BrainStatus, type Personality } from "../creature/brain/brain.types";
+import { useGroqPause } from "../creature/brain/groqCooldown";
 import { useTranslation } from "../i18n/useTranslation";
 import { useOrganicMotion, useUiMotion } from "../lib/motionTokens";
 import type { MessageKey } from "../i18n/messages";
@@ -71,6 +72,7 @@ export default function BrainHUD({ decision, status, personality, speechNotice, 
   const confidence = Math.round(decision.actionConfidence * 100);
   const headline = status === "deciding" ? t.deciding : actionLabel(decision, t);
   const notice = speechNotice ? t[NOTICES[speechNotice]] : decisionInterrupted ? t.decisionInterrupted : null;
+  const chatPause = useGroqPause("chat");
   return (
     <aside className="brain-hud" aria-label={t.details} data-expanded={expanded} data-activity={status}
       onKeyDown={(event) => { if (event.key === "Escape") setExpanded(false); }}>
@@ -95,7 +97,10 @@ export default function BrainHUD({ decision, status, personality, speechNotice, 
           <span className="brain-hud__confidence"><strong>{confidence}<small>%</small></strong><span>{t.confidence}</span></span>
         </span>
       </m.button>
-      {notice && <p className="brain-hud__notice" role="status">{notice}</p>}
+      {/* Groq's pause counts down on screen; a screen reader hears the limit once, not every second. */}
+      {notice && (speechNotice === "rateLimited" && chatPause > 0
+        ? <p className="brain-hud__notice" role="status"><span aria-hidden="true">{t.speechPaused.replace("{seconds}", String(chatPause))}</span><span className="sr-only">{notice}</span></p>
+        : <p className="brain-hud__notice" role="status">{notice}</p>)}
       {(speechNotice === "needsKey" || speechNotice === "keyRejected") && (
         <button type="button" className="brain-hud__notice-action" aria-haspopup="dialog" onClick={(event) => openSettings(event.currentTarget)}>{t.openSettings}</button>
       )}

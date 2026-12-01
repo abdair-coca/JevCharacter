@@ -1,9 +1,11 @@
+import { groqCooldown } from "./groqCooldown";
 import { keyStatusStore } from "./keyStatusStore";
 import { acceptsBlock, clampText, parseBlock, parseMemoryNote, SPEECH_SPOKEN_MAX_CHARS, type SpeechBlock, type SpeechReply } from "./speechBlocks";
 import {
   GROQ_KEY_HEADER,
   isSpeechLanguage,
   isSpeechPlugin,
+  retryAfterSeconds,
   SPEECH_HISTORY_LIMIT,
   SPEECH_MESSAGE_MAX_CHARS,
   type SpeechExchange,
@@ -80,7 +82,11 @@ export async function streamSpeechReply({ message, language, history, memory: no
     if (apiKey) keyStatusStore.report("groq", apiKey, "rejected");
     throw new SpeechKeyRequiredError();
   }
-  if (response.status === 429) throw new SpeechRateError();
+  if (response.status === 429) {
+    // Home counts the wait down and keeps the message from going out again before it ends.
+    groqCooldown.start("chat", retryAfterSeconds(response.headers.get("retry-after")));
+    throw new SpeechRateError();
+  }
   if (response.ok && apiKey) keyStatusStore.report("groq", apiKey, "active");
   if (!response.ok) throw new Error("Speech response unavailable");
   if (!response.body) throw new Error("Speech stream unavailable");

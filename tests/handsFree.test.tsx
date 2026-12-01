@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { groqCooldown } from "../src/creature/brain/groqCooldown";
 import { clearGroqKey, saveGroqKey } from "../src/creature/brain/groqKeyStore";
 import { LISTEN_SAMPLE_RATE } from "../src/creature/listen/listenProtocol";
 import { MicUnavailableError } from "../src/creature/listen/micCapture";
@@ -72,6 +73,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  groqCooldown.reset();
   clearGroqKey();
   vi.unstubAllGlobals();
 });
@@ -173,14 +175,31 @@ describe("useHandsFree", () => {
     expect(result.current.heard).toBe("");
   });
 
-  it("keeps listening and says so when Groq runs out of quota", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 429 }))));
+  it("keeps listening and counts Groq's pause down when Whisper hits its limit", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 429, headers: { "Retry-After": "12" } }))));
     const { result } = mount();
     await turnOn(result);
 
     say();
-    await waitFor(() => expect(result.current.notice).toBe("quota"));
+    await waitFor(() => expect(result.current.pause).toBe(12));
     expect(result.current.status).toBe("listening");
+    expect(result.current.notice).toBeNull();
+  });
+
+  it("drops what it hears during Whisper's pause, before transcribing it, and listens again after", async () => {
+    const { fetchMock } = transcripts("Jev, hola", "Jev, ¿sigues ahí?");
+    const { result, onMessage } = mount();
+    await turnOn(result);
+    act(() => groqCooldown.start("whisper", 1));
+
+    say();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(onMessage).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(result.current.pause).toBe(0), { timeout: 2000 });
+    say();
+    await waitFor(() => expect(onMessage).toHaveBeenCalledWith("hola"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("never opens the microphone without a Groq key", () => {

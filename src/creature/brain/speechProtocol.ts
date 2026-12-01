@@ -41,5 +41,20 @@ export const KEY_CHECK_RESULTS = ["active", "rejected", "limited", "unknown"] as
 export type KeyCheckResult = (typeof KEY_CHECK_RESULTS)[number];
 export const isKeyCheckResult = (value: unknown): value is KeyCheckResult => KEY_CHECK_RESULTS.some(result => result === value);
 
+/** Groq's wait when its 429 names none, and the longest wait passed on: one minute is its own window. */
+export const GROQ_RETRY_AFTER_DEFAULT_S = 20;
+export const GROQ_RETRY_AFTER_MAX_S = 60;
+
+/**
+ * Whole seconds to wait from a `Retry-After` header: Groq sends seconds, only on its 429. A missing or
+ * unreadable value waits the default; any value waits at least 1 s and at most the cap. Shared by the API
+ * (from Groq) and the browser (from `/api/talk` and `/api/transcribe`).
+ */
+export function retryAfterSeconds(value: string | null | undefined): number {
+  const seconds = typeof value === "string" && value.trim() !== "" ? Number(value.trim()) : Number.NaN;
+  if (!Number.isFinite(seconds) || seconds < 0) return GROQ_RETRY_AFTER_DEFAULT_S;
+  return Math.min(GROQ_RETRY_AFTER_MAX_S, Math.max(1, Math.ceil(seconds)));
+}
+
 /** Jev's voice arrives as headerless 16-bit mono PCM at this rate. */
 export const SPEECH_AUDIO_SAMPLE_RATE = 24_000;

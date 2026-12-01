@@ -6,6 +6,7 @@ import type { CharacterController } from "../src/character/useCharacterControlle
 import { useSpeechSession } from "../src/hooks/useSpeechSession";
 import type { SpeechBlock } from "../src/creature/brain/speechBlocks";
 import { SpeechKeyRequiredError, SpeechRateError, streamSpeechReply, type SpeechResult } from "../src/creature/brain/speechClient";
+import { groqCooldown } from "../src/creature/brain/groqCooldown";
 import { clearGroqKey, saveGroqKey } from "../src/creature/brain/groqKeyStore";
 import { addMemory, readMemory } from "../src/creature/memory/memoryStore";
 import { SPEECH_REQUEST_TIMEOUT_MS, type SpeechLanguage } from "../src/creature/brain/speechProtocol";
@@ -205,11 +206,17 @@ describe("speech session generations", () => {
     expect(requests[1].options.history).toEqual([]);
   });
 
-  it("asks to wait, instead of a generic failure, when Groq hits its limit", async () => {
+  it("asks to wait, instead of a generic failure, while Groq's pause lasts", async () => {
     const { result } = mountSpeech();
     act(() => result.current.start("Pregunta", "Talk"));
-    await act(async () => requests[0].reject(new SpeechRateError()));
+    // The client starts the pause from the 429 before it rejects.
+    await act(async () => {
+      groqCooldown.start("chat", 20);
+      requests[0].reject(new SpeechRateError());
+    });
     expect(result.current.notice).toBe("rateLimited");
+    act(() => groqCooldown.reset());
+    expect(result.current.notice).toBeNull();
   });
 
   it("says the saved Groq key was rejected when the server refuses it", async () => {

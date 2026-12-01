@@ -2,13 +2,14 @@ import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "
 import type { CharacterController } from "../character/useCharacterController";
 import type { TalkState } from "../creature/brain/brain.types";
 import { historyReply, type SpeechBlock } from "../creature/brain/speechBlocks";
+import { useGroqPause } from "../creature/brain/groqCooldown";
 import { readGroqKey } from "../creature/brain/groqKeyStore";
 import { SpeechKeyRequiredError, SpeechRateError, streamSpeechReply } from "../creature/brain/speechClient";
 import { addMemory, readMemory, selectRelevant } from "../creature/memory/memoryStore";
 import { SPEECH_HISTORY_LIMIT, SPEECH_MESSAGE_MAX_CHARS, SPEECH_REQUEST_TIMEOUT_MS, type SpeechExchange, type SpeechLanguage, type SpeechPlugin } from "../creature/brain/speechProtocol";
 import { enabledPlugins, preferencesStore } from "../stores/preferencesStore";
 
-/** `needsKey`: Jev could not speak because this browser has no Groq key saved in Ajustes; `keyRejected`: Groq refused the saved one; `rateLimited`: too many messages for now. */
+/** `needsKey`: Jev could not speak because this browser has no Groq key saved in Ajustes; `keyRejected`: Groq refused the saved one; `rateLimited`: too many messages for now, until Groq's chat pause ends. */
 export type SpeechNotice = "unavailable" | "needsKey" | "keyRejected" | "rateLimited" | "regenerating" | "interrupted" | null;
 type SpeechFailure = "unavailable" | "needsKey" | "keyRejected" | "rateLimited";
 
@@ -199,6 +200,9 @@ export function useSpeechSession(characterRef: RefObject<CharacterController | n
   }, [invalidate]);
 
   const hasOpenQuestion = useCallback(() => openQuestionRef.current, []);
+  // Every 429 starts Groq's chat pause, so the limit notice lasts exactly as long as that pause.
+  const chatPause = useGroqPause("chat");
+  const visibleNotice = notice === "rateLimited" && chatPause === 0 ? null : notice;
 
-  return { caption, detail, notice, status, speaking, tool, start, cancel, interrupt, dismissDetail, onCaptionRevealed, finishTalk: releaseTalk, hasOpenQuestion };
+  return { caption, detail, notice: visibleNotice, status, speaking, tool, start, cancel, interrupt, dismissDetail, onCaptionRevealed, finishTalk: releaseTalk, hasOpenQuestion };
 }

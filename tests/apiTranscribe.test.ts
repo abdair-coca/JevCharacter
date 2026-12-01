@@ -128,6 +128,30 @@ describe("/api/transcribe", () => {
     expect((await call({ audio: phrase(), language: "en" })).statusCode).toBe(status);
   });
 
+  it.each([[undefined, "20"], ["12", "12"], ["0.4", "1"], ["90", "60"]])("passes Groq's retry-after %s on as Retry-After %s", async (upstream, forwarded) => {
+    const headers: Record<string, string> = upstream === undefined ? {} : { "retry-after": upstream };
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 429, headers }))));
+    const result = await call({ audio: phrase(), language: "es" });
+    expect(result.statusCode).toBe(429);
+    expect(result.headers.get("Retry-After")).toBe(forwarded);
+  });
+
+  it("tells how long its own limit lasts: the rest of the client's window", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(500_000);
+    groqReturns({ text: "hola" });
+    const client = { [GROQ_KEY_HEADER]: TEST_GROQ_KEY };
+    const send = async () => {
+      const { response, result } = apiResponse();
+      await handler({ method: "POST", body: { audio: phrase(), language: "es" }, headers: client, socket: { remoteAddress: "retry-window" } }, response);
+      return result;
+    };
+    for (let index = 0; index < 30; index++) await send();
+    clock.mockReturnValue(530_200);
+    const limited = await send();
+    expect(limited.statusCode).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBe("30");
+  });
+
   it("answers 502 when Groq cannot be reached", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("offline"))));
     expect((await call({ audio: phrase(), language: "en" })).statusCode).toBe(502);
