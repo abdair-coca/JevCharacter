@@ -2,7 +2,7 @@
 
 - **Base:** [spec.md](spec.md).
 - **Contratos de UI/animación:** [design.md](../design.md).
-- **Estado:** aprobado el 2026-10-31. Fases 1 a 4 aprobadas; fase 5 sin empezar.
+- **Estado:** aprobado el 2026-10-31. Fases 1 a 4 aprobadas. Fases 5 a 8 (ampliación del 2026-11-30) aprobadas el mismo día («Apruebo»); fase 5 en curso; el cierre pasa a la fase 9.
 
 ## Dependencias y orden
 
@@ -10,7 +10,11 @@
 2. **Fase 2 — Voz:** `/api/speak` con Gemini TTS, clave en Ajustes, estilo, reproducción y plan B. Depende de la fase 1 para el turno de habla en manos libres.
 3. **Fase 3 — Plugins:** registro de plugins, GitHub con herramientas, bloques `links` y `whatsapp` y Ajustes › Plugins.
 4. **Fase 4 — Memoria en la nube:** Supabase Auth con Google, tabla `memories`, sincronización e importación.
-5. **Fase 5 — Cierre:** reglas y textos, listón de calidad con 20 casos reales y unit tests afectados.
+5. **Fase 5 — Claves claras:** `/api/check-key`, estado de clave compartido, Ajustes más fácil y punto en la cabecera.
+6. **Fase 6 — Plugins explicados:** qué hace, qué no y límite, ejemplos tocables en Ajustes y sugerencias en Home.
+7. **Fase 7 — Límite de Groq en la app:** `Retry-After` y cuenta atrás para el chat y para Whisper. Va antes de las evaluaciones, que reutilizan ese `Retry-After`.
+8. **Fase 8 — Evaluación:** `npm run eval`, casos, métricas, ritmo, caché y primera medición.
+9. **Fase 9 — Cierre:** reglas y textos, listón de calidad con 20 casos reales y unit tests afectados.
 
 Cada fase se entrega para revisión y se detiene hasta su aprobación.
 
@@ -68,11 +72,58 @@ Cada fase se entrega para revisión y se detiene hasta su aprobación.
   - Playwright con sesión simulada.
 - **Verificación real:** dos navegadores con la misma cuenta.
 
-## Fase 5 — Cierre
+## Fase 5 — Claves claras
+
+- **Antes de codificar:** confirmar en la doc de Groq y de Gemini la petición de listar modelos, que no gasta tokens ni frases de voz, y sus códigos ante una clave inválida.
+- `api/check-key.ts`:
+  - valida `{provider}` y la clave con `parseGroqKey`/`parseGeminiKey`;
+  - llama a la lista de modelos con 4 s de timeout;
+  - responde `active`, `rejected`, `limited` o `unknown`, con un límite de 10 por minuto por IP y sin logs;
+  - Vite lo monta en desarrollo y `vercel.json` le da 10 s.
+- `src/creature/brain/keyStatusStore.ts` (nuevo):
+  - estado por proveedor;
+  - `checkKey` con deduplicación y una comprobación por pestaña (`sessionStorage`);
+  - `reportKeyResult(provider, status)` para el uso real.
+  - Lo usan `speechClient`, `transcribeClient` y `geminiVoice`, que pasa `voiceProblem` a este estado.
+- `KeySection`:
+  - estado con color y texto, «Guardar y probar» y guía abierta sin clave;
+  - aviso de prefijo del otro proveedor.
+  - `SettingsPanel` sube el grupo «Claves» al principio.
+- `SiteHeader`: punto ámbar en Ajustes y su nombre accesible. Textos ES/EN y tokens de `design.md`.
+- Tests: Vitest de la API (proveedores, 200/401/403/429/500, timeout, cuerpo inválido y límite), del store (transiciones, una comprobación por pestaña y uso real), de `KeySection` y del punto de la cabecera.
+- **Verificación real:** una clave buena y una mala de cada proveedor contra la API real, comprobando que Gemini no gasta frases de voz.
+
+## Fase 6 — Plugins explicados
+
+- `PLUGIN_TEXT` pasa a un catálogo `src/features/settings/pluginGuide.ts`: qué hace, qué no hace, límite y ejemplos ES/EN por plugin, compartido por Ajustes y Home.
+- Ajustes › Plugins: los textos y los ejemplos tocables, desactivados con el plugin apagado. Tocar un ejemplo cierra Ajustes y llama a `submitContext(text, { direct: true })`.
+- Home: sugerencias bajo el campo (hasta 3) con el campo vacío y sin mensajes en la sesión, solo de plugins encendidos, que se ocultan al enviar. Se aplica `design.md` (Home, `ContextWhisper`, teclado y movimiento reducido).
+- Tests: Vitest del catálogo (ES y EN completos), de Ajustes (ejemplo desactivado o enviado) y de las sugerencias (visibles, ocultas tras enviar, filtradas por plugin, sin clave → aviso).
+
+## Fase 7 — Límite de Groq en la app
+
+- `api/talk.ts` y `api/transcribe.ts`: el 429 lleva `Retry-After` (de Groq, con tope de 60 s; sin él, 20).
+- `src/creature/brain/groqCooldown.ts` (nuevo): espera separada para `chat` y `whisper`, con cuenta atrás.
+- `speechClient` y `transcribeClient` leen la cabecera.
+- Home desactiva enviar con «Groq necesita una pausa · N s»; `useHandsFree` descarta lo oído antes de transcribirlo y muestra «En pausa · N s».
+- Tests: Vitest de las APIs (cabecera con y sin `retry-after`, tope), del cooldown (cuenta y fin), de Home (enviar desactivado y campo editable) y de manos libres (sin transcribir durante la pausa).
+
+## Fase 8 — Evaluación
+
+- `evals/run.ts`: carga los handlers con `ssrLoadModule` de Vite y lee `.env`. Filtros `decide`, `talk` y `--only`, más `--fresh` y `--pace`.
+- `evals/cases/decide.json` y `evals/cases/talk.json`, con los casos y lo esperado. `evals/score.ts` tiene las reglas puras de la sección 5.4 y `evals/report.ts`, la tabla, las metas y la diferencia con la corrida anterior.
+- Ritmo: 20 s por caso de habla y 2 s por decisión. Ante un 429, espera `Retry-After` y un reintento; si falla de nuevo, para y guarda lo medido.
+- Caché en `evals/.cache/`, con la huella del caso y de `api/talk.ts` y `api/decide.ts`.
+- `.gitignore`: `evals/results/` y `evals/.cache/`. `package.json`: script `eval`. Typecheck y ESLint cubren `evals/` con el tsconfig que corresponda.
+- Tests: Vitest de `score.ts` (cada métrica con casos que pasan y que fallan) y de la caché (huella que cambia con el prompt).
+- **Verificación real:** primera corrida completa con sus métricas en `task.md`, y metas ajustadas con aprobación. Una segunda corrida sin cambios no llama a ninguna API.
+
+## Fase 9 — Cierre
 
 - Reglas y textos: `AGENTS.md` (claves, persistencia en servidor y Supabase en el navegador), `design.md` (voz con palabras, escucha, plugins, persistencia y nota de Bob), `docs/architecture.md`, `docs/interaction.md`, `docs/README.md`, `README.md` (variables y pasos de configuración) y la copia de Historia ES/EN.
 - `.env.example`: `GEMINI_TTS_MODEL`, `GITHUB_TOKEN`, `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
-- Listón de calidad: los 20 casos reales con resultados en `task.md`.
+- Listón de calidad: los 20 casos reales con resultados en `task.md`. Los puntos de GitHub y WhatsApp salen de `npm run eval`.
+- `README.md`: cómo poner las claves, qué significa el punto de Ajustes y cómo correr `npm run eval`.
 - Unit tests afectados, sin CI/CD ni e2e (cambio pedido por el usuario el 2026-11-02), y capturas en `.dev/evidence/assistant/`. Se comprueba que `dist/` no contiene secretos.
 
 ## Riesgos
@@ -85,5 +136,7 @@ Cada fase se entrega para revisión y se detiene hasta su aprobación.
 - **Herramientas con `gpt-oss-20b`:** puede elegir mal la herramienta o no usarla. Se mitiga con un prompt con ejemplos, y `GROQ_MODEL` permite probar `gpt-oss-120b`. Se mide en la fase 3.
 - **Tiempo de función en Vercel:** dos llamadas a Groq y una a GitHub en el mismo pedido. Se miden los tiempos y se ajustan el timeout y `maxDuration`.
 - **Autenticación:** errores en las URLs de retorno o en la RLS exponen datos. Se mitiga con migración revisada, prueba RLS real y ningún secreto en el navegador.
+- **Evaluación y cuota:** una corrida completa gasta unas 20 respuestas de Groq (más si hay reintentos) y puede agotar el límite por minuto del visitante que comparte la clave. Se mitiga con el ritmo, la caché, la parada ante un segundo 429 y los filtros por grupo. Las reglas no miden tono ni utilidad: eso queda para la escucha del usuario.
+- **Comprobar claves:** la clave viaja al servidor también al comprobarla. Se mitiga con una comprobación por pestaña, sin logs, y con el texto de Ajustes actualizado.
 - **Muchos archivos:** las cinco fases tocan API, cerebro, voz, Ajustes, Home y Supabase. Cada fase se revisa por separado.
 - **Carácter de Jev:** pasa de criatura de pitidos a hablar con palabras. La firma de pitidos y el estilo juguetón conservan su identidad, y Features mantiene los pitidos.

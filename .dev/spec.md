@@ -1,6 +1,6 @@
 # Spec: Jev escucha, habla, usa plugins y recuerda en la nube
 
-**Estado:** aprobada el 2026-10-31 («Aprobado, empieza fase 1»). Fases 1 a 4 aprobadas; fase 5 sin empezar.
+**Estado:** aprobada el 2026-10-31 («Aprobado, empieza fase 1»). Fases 1 a 4 aprobadas. **Ampliación del 2026-11-30** (sección 5) aprobada el mismo día («Apruebo»); con ella, el cierre pasa de la fase 5 a la 9.
 
 **Fuentes:** [contrato visual](../design.md), [arquitectura](../docs/architecture.md), [interacción](../docs/interaction.md), [plan](plan.md), [tarea activa](task.md).
 
@@ -102,6 +102,82 @@ Se mide con un set de 20 casos reales en dev (claves reales) y se registra en `t
 6. Contratos de API (`/api/transcribe`, `/api/speak` y `/api/talk` con plugins) rechazan cuerpos inválidos, claves mal formadas y exceso de tamaño; ninguna clave sale del servidor.
 7. Matriz de verificación de `design.md`: typecheck, ESLint, Vitest, build y Playwright (ES/EN × claro/oscuro × escritorio/móvil, teclado y movimiento reducido).
 
+## 5. Ampliación del 2026-11-30: claves, plugins, límite de Groq y evaluación
+
+**Pedido:** «quiero que sea más fácil de configurar las apikeys y que se perciba si hay una apikey activa o no, y también quiero que se entienda mejor el uso de whatsapp y github, y creemos unas métricas de evaluación para saber si el modelo de decisión y el llm responden como queremos. groq tiene rate limit, así que hay que cuidar eso».
+
+**Quiz del 2026-11-30:** comprobar la clave más un indicador; ejemplos tocables; un script con reglas contra las APIs reales; cuidar el límite en las evaluaciones y en la app.
+
+### 5.1 Claves fáciles y visibles
+
+- **Comprobar sin gastar tokens:** `api/check-key.ts` (nueva función, la 6.ª) recibe `{provider: "groq" | "gemini"}` y la clave en su cabecera de siempre (`X-Groq-Api-Key` o `X-Gemini-Api-Key`). Pide la lista de modelos del proveedor (Groq `GET /openai/v1/models`, Gemini `GET /v1beta/models`), que no gasta tokens ni frases de voz; la forma exacta se confirma en la doc al empezar la fase. Responde `active`, `rejected` (401), `limited` (429: la clave vale, pero el proveedor está en su límite) o `unknown` (502). Limita a 10 comprobaciones por minuto por IP. No guarda ni registra nada.
+- **Cuándo se comprueba:** al guardar una clave, y una vez por pestaña si ya había una guardada (se recuerda en `sessionStorage`, no en `localStorage`). Además, el uso real actualiza el estado: un 401 de `/api/talk`, `/api/transcribe` o `/api/speak` la marca como rechazada, y una respuesta correcta, como activa.
+- **Estados por proveedor:** `missing`, `checking`, `active`, `limited`, `rejected` y `unknown`, en un `keyStatusStore` compartido por Ajustes, Home y manos libres. `voiceProblem` de Gemini se integra en él, sin duplicar el estado.
+- **Indicador en Home:** un punto en el botón de Ajustes de la cabecera, con nombre accesible (p. ej. «Ajustes, falta la clave de Groq»):
+  - ámbar si la clave de Groq falta o se rechaza (Jev no puede hablar ni escuchar);
+  - sin punto si Groq está activa. La clave de Google es opcional (sin ella, Jev usa sus pitidos), así que no enciende el punto.
+- **Ajustes más fácil:**
+  - Las dos claves suben al principio, en un grupo «Claves», con una fila por proveedor: estado con color y texto (Activa, Comprobando…, Rechazada, En su límite, Sin clave), el campo y «Guardar y probar».
+  - Sin clave, la guía paso a paso aparece abierta.
+  - Si se pega una clave del otro proveedor (`AIza…` en Groq o `gsk_…` en Google), se avisa antes de guardarla.
+  - Los textos de ayuda dicen que la clave también viaja al servidor para comprobarla.
+
+### 5.2 GitHub y WhatsApp se entienden
+
+- **Ajustes › Plugins:** cada plugin explica en frases cortas:
+  - **Qué hace.** GitHub consulta repositorios, issues, PRs, commits y perfiles públicos. WhatsApp redacta un mensaje y lo abre en WhatsApp.
+  - **Qué no hace.** GitHub no escribe nada ni ve repos privados. WhatsApp no envía nada solo: tú eliges a quién y le das a enviar; los números de teléfono se ocultan como «[…]».
+  - **Su límite.** GitHub sin token comparte 60 consultas por hora en todo el servidor.
+  - **2 o 3 ejemplos tocables.** Al tocar uno se cierra Ajustes y la frase va a Jev por el camino directo de habla (`submitContext(…, { direct: true })`, sin `/api/decide`). Con el plugin apagado, los ejemplos quedan desactivados con «Enciéndelo para probar».
+- **Sugerencias en Home:** con el campo vacío y sin mensajes en la sesión, hasta 3 sugerencias bajo el campo (una de GitHub, una de WhatsApp, una general), solo de plugins encendidos. Desaparecen al enviar el primer mensaje. Sin clave de Groq, tocarlas muestra el aviso de clave que ya existe. ES/EN, teclado y movimiento reducido, según `design.md`.
+
+### 5.3 Límite de Groq en la app
+
+- `/api/talk` y `/api/transcribe` reenvían en su 429 la cabecera `Retry-After` de Groq (segundos, con tope de 60; sin ella, 20).
+- Un `groqCooldown` en el cliente guarda hasta cuándo esperar, por separado para el chat y para Whisper, que tienen límites distintos:
+  - **Chat:** Home muestra «Groq necesita una pausa · 12 s» con cuenta atrás. El botón de enviar se desactiva, pero el campo sigue editable. No se reenvía nada solo.
+  - **Whisper:** manos libres sigue encendido, pero descarta lo oído antes de enviarlo (no gasta cuota) y su línea dice «En pausa · 12 s».
+- Al terminar la espera, el aviso desaparece.
+
+### 5.4 Evaluación del modelo de decisión y del LLM
+
+- **`npm run eval`:**
+  - Corre un set fijo de casos ES/EN contra los handlers reales `api/decide.ts` y `api/talk.ts`, cargados con Vite (`ssrLoadModule`, sin dependencias nuevas).
+  - Usa `TYPESAFE_API_KEY` y `GROQ_API_KEY` de `.env`. Esta es la única lectura de `GROQ_API_KEY`, solo en desarrollo, y viaja en la cabecera como la clave de un visitante.
+  - Puntúa con reglas que no gastan tokens. Sin juez LLM, sin CI y sin e2e.
+  - Filtros: `npm run eval -- decide`, `-- talk` y `-- --only github`.
+- **Casos** en `evals/cases/decide.json` (unos 24) y `evals/cases/talk.json` (unos 20). Cada caso declara lo esperado y, si lo hay, lo aceptable (p. ej. YES o NO para un gusto).
+- **Métricas de decisión:**
+  - acierto del tipo de acción (REACTION, YES/NO, TALK, MORPH);
+  - acierto de la reacción y forma exacta en MORPH;
+  - tasa de caída al instinto local;
+  - latencia p50/p90.
+- **Métricas del LLM:**
+  - formato válido (eventos SSE que se leen y sin error);
+  - `spoken` presente y de ≤120 caracteres;
+  - idioma de la respuesta, por proporción de palabras frecuentes ES/EN;
+  - GitHub: usa la herramienta cuando se espera (evento `tool`) y no cuando no; fuentes presentes y todas de `https://github.com/`; en 2 casos, estrellas iguales a las de la API de GitHub (±1 %);
+  - WhatsApp: bloque presente, contiene las palabras pedidas en el caso, sin 7 o más dígitos y sin prometer que Jev lo envía;
+  - plugin apagado: sin evento `tool` y con mención de Ajustes;
+  - `memory` sin números;
+  - latencia hasta la primera frase p50/p90.
+- **Metas iniciales**, que se ajustan con tu aprobación tras la primera medición:
+  - decisión: tipo de acción ≥85 %;
+  - LLM: formato 100 %, idioma ≥95 %, uso de GitHub ≥90 %, bloque de WhatsApp 100 % y 0 números filtrados.
+- **Cuidado de cuota:**
+  - un caso de `/api/talk` cada 20 s por defecto (unos 4 por minuto, por debajo de los 8000 tokens por minuto) y uno de `/api/decide` cada 2 s, configurables;
+  - ante un 429, espera el `Retry-After` y reintenta una vez; si vuelve a fallar, para y guarda lo medido;
+  - caché por caso, con la huella del caso y de los archivos de prompt (`api/talk.ts` y `api/decide.ts`): una corrida repetida solo mide lo que cambió, salvo con `--fresh`.
+- **Informe:**
+  - tabla por métrica en consola con su meta, PASS/FAIL y la diferencia con la corrida anterior;
+  - JSON en `evals/results/` (ignorado por git);
+  - el resumen se registra en `task.md`;
+  - las funciones de puntuación tienen sus unit tests.
+
+### 5.5 Fuera de alcance de la ampliación
+
+Telemetría o métricas en producción (choca con la regla de no registrar), juez LLM, evaluación en CI, cambio de modelos, asistente de primera vez y comprobar el `GITHUB_TOKEN` del servidor.
+
 ## Fuera de alcance
 
 - Número propio de Jev en WhatsApp (API de Meta), y enviar mensajes sin abrir WhatsApp.
@@ -129,3 +205,4 @@ Se mide con un set de 20 casos reales en dev (claves reales) y se registra en `t
 - [x] Cambio de las reglas listadas en «Punto de partida».
 - [x] Dependencia `@supabase/supabase-js`.
 - Propuestas: se mantienen «8 s sin decir «Jev»» e «Interruptores de plugins»; se descartan «Apagado tras 5 min» y «Borrar mi cuenta».
+- [x] Ampliación del 2026-11-30 (sección 5), aprobada el 2026-11-30 («Apruebo»), con la función nueva `api/check-key.ts` y los cambios de contrato en `design.md` (punto en Ajustes y sugerencias en Home).
