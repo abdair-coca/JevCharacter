@@ -66,7 +66,8 @@ describe("persistent Home shell", () => {
   });
 
   describe("stopping Jev", () => {
-    // A reply that has started and never ends: Jev stays talking until something stops him.
+    // A reply that has started and never ends: Jev stays talking until something stops him. jsdom has no
+    // audio, so the real voice would report its end at once; this one is still sounding.
     function talkingFetch() {
       const encoder = new TextEncoder();
       return vi.fn((url: RequestInfo | URL) => {
@@ -78,6 +79,7 @@ describe("persistent Home shell", () => {
     async function startTalking() {
       saveGroqKey("gsk_test_visible_key_1234567890");
       vi.stubGlobal("fetch", talkingFetch());
+      vi.spyOn(homeVoice, "speak").mockImplementation(() => {});
       const stopSpeech = vi.spyOn(homeVoice, "stopSpeech");
       render(<App />);
       const character = await screen.findByTestId("character");
