@@ -28,6 +28,19 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 | `tsc -b`, `tsc -p tsconfig.tests.json --noEmit`, `eslint evals tests/evalScore.test.ts --max-warnings=0` | PASS. |
 | `npm run eval` (0 llamadas reales, 44 en caché) | Todas las metas PASS salvo **plugin apagado 66,7 % < 90 % (FAIL)**, por `t-off-github-en`. Servicio sin caída 100 %. |
 
+## Fase 7 en navegador real, 2026-12-02
+
+El usuario eligió «Probar la fase 7 en navegador». Guion, pasos y capturas en `.dev/evidence/assistant/phase-7/`. Dev server y Chromium de Playwright, con el 429 de Groq simulado (`Retry-After` 6 s el chat y 15 s Whisper), clave falsa y micrófono falso con una frase de SAPI. No se llamó a Groq.
+
+| Comprobación | Resultado |
+|---|---|
+| Chat, escritorio claro y móvil oscuro 390 px | PASS 10/10 en cada uno: «Groq necesita una pausa · 6 s» y el lector oye solo `speechRateLimited`; campo editable; enviar desactivado; Enter no envía; la cuenta baja (6 → 3); Ajustes › Plugins con los 5 ejemplos desactivados y la cuenta en su etiqueta; al terminar, el aviso se va, enviar vuelve y el borrador sigue; 1 sola petición a `/api/talk` y 0 a `/api/decide`; sin errores de página. |
+| Manos libres, Whisper | PASS 7/7: «En pausa · 15 s», que baja de uno en uno hasta 0 en 15,0 s; ninguna frase llega a Whisper durante la pausa, aunque el micrófono oye una entera; después vuelve a escuchar y la frase siguiente va a Whisper. |
+
+**Ajustes del guion, no de la app:** con la captura dentro de la pausa la cuenta saltó un número (la captura bloquea la página más de 1 s; la cuenta se calcula desde la hora de fin y terminó a su hora). Sin captura, 15 → 0 completo en 3 corridas. Al terminar, la línea puede decir «Te oigo…» o «Entendiendo…» si la frase siguiente ya empezó: cuentan como escuchar.
+
+**Hallazgo, sin corregir (fase 6, no 7):** con las sugerencias de Inicio visibles, el campo baja y la fila de debajo (`.whisper__meta`, con la línea de manos libres y «Borrar conversación») queda fuera de la ventana, que no se desplaza (`html` con `overflow: hidden`). Medido: la línea empieza en y = 796 de 800 en escritorio y en 840 de 844 en móvil, así que no se lee «En pausa · N s» ni «Escuchando · di «Jev»». Sin sugerencias, la fila se ve (`escritorio-claro-pausa.png`). Capturas `linea-escritorio.png` y `linea-movil.png`.
+
 ## Fase 9 — cierre, 2026-12-01
 
 - [x] Reglas y textos al día:
