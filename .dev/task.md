@@ -28,6 +28,21 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 | `tsc -b`, `tsc -p tsconfig.tests.json --noEmit`, `eslint evals tests/evalScore.test.ts --max-warnings=0` | PASS. |
 | `npm run eval` (0 llamadas reales, 44 en caché) | Todas las metas PASS salvo **plugin apagado 66,7 % < 90 % (FAIL)**, por `t-off-github-en`. Servicio sin caída 100 %. |
 
+## Correcciones tras la prueba de la fase 7, 2026-12-02
+
+El usuario: «sí, corrige las dos y sube los commits».
+
+- **Fila bajo el campo cortada.** Causa: `.whisper__meta` cuelga bajo el campo en posición absoluta y Home solo le dejaba su relleno inferior (16 px); se veía solo cuando el aviso del HUD hacía más alto el dock. No era de las sugerencias. Arreglo en `src/App.css`: `.interaction-dock .whisper-wrap` reserva siempre el alto de esa fila (`--space-3` más una línea de `--text-caption`), así el campo no salta al aparecer.
+- **Plugin apagado en inglés.** «What changed in facebook/react this week?» no nombra GitHub y la regla solo cubría preguntas «de GitHub». El prompt de `api/talk.ts` (plugin GitHub apagado) añade: aunque no digan «GitHub», un nombre dueño/proyecto o qué cambió, estrellas o versiones de un proyecto de código.
+
+| Comprobación | Resultado |
+|---|---|
+| Navegador, dev server (guion `meta.mjs` del scratchpad): línea de manos libres con sugerencias y «Borrar conversación» tras un mensaje, en 1280×800, 1280×680, 390×844 oscuro y 360×640 | PASS 8/8: la fila termina dentro de la ventana (784/800, 800/800, 660/680, 676/680, 828/844, 844/844, 620/640, 636/640). Capturas revisadas. |
+| `npm run eval -- talk --only off` (3 llamadas reales) | Plugin apagado 100 % (antes 66,7 %): `t-off-github-en` dice que está apagado y que se enciende en Settings. |
+| `npm run eval` completo (la huella cambió con el prompt) | 41 llamadas reales y 3 en caché, sin ningún 429 ni 5xx. **Todas las metas PASS:** decisión 91,7 % (≥ 90 %), caída al instinto 0 %, decisión p90 259 ms, formato, idioma, uso de GitHub, bloque de WhatsApp, dice lo pedido, no promete enviarlo y plugin apagado al 100 %, 0 números, primera frase p50 605 ms y p90 2589 ms. Fallan dos casos de decisión: `d-awkward-es` (el de siempre) y `d-morph-star-es` (forma en MORPH 66,7 %). `api/decide.ts` no cambió: es la variación del modelo entre corridas. |
+| `vitest run --changed --maxWorkers=4` | 80/81 en 5 archivos; el FAIL es `homeSession.test.tsx:115`, que falla también 3/3 con los cambios guardados en un stash. |
+| `tsc -b`, `tsc -p tsconfig.tests.json --noEmit`, `eslint . --max-warnings=0` | PASS. |
+
 ## Fase 7 en navegador real, 2026-12-02
 
 El usuario eligió «Probar la fase 7 en navegador». Guion, pasos y capturas en `.dev/evidence/assistant/phase-7/`. Dev server y Chromium de Playwright, con el 429 de Groq simulado (`Retry-After` 6 s el chat y 15 s Whisper), clave falsa y micrófono falso con una frase de SAPI. No se llamó a Groq.

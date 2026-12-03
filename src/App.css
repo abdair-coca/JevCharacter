@@ -95,7 +95,8 @@ html:has(.home-session:not([hidden])) { overflow: hidden; }
   .prompt-suggestion:hover { transform: translateY(calc(var(--motion-distance-sm) * -0.5)); }
 }
 .interaction-dock { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, var(--size-input)) minmax(0, 1fr); align-items: start; gap: var(--space-4); }
-.interaction-dock .whisper-wrap { grid-column: 2; }
+/* The row under the field (help, the hands-free line, «Borrar conversación») hangs below it: Home keeps its room so the page never clips it, and the field does not jump when it appears. */
+.interaction-dock .whisper-wrap { grid-column: 2; margin-bottom: calc(var(--space-3) + var(--text-caption) * var(--line-body)); }
 .interaction-dock .brain-hud { grid-column: 3; justify-self: start; width: min(100%, var(--size-hud-compact)); }
 .organic-light { position: absolute; inset: var(--control-aura-inset); z-index: -1; overflow: clip; pointer-events: none; border-radius: inherit; }
 .organic-light__bloom, .organic-light__ribbon { position: absolute; inset: 0; border-radius: inherit; filter: blur(var(--control-halo-blur)); }
