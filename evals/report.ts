@@ -4,7 +4,7 @@ const format = (metric: Metric, value: number | null) =>
   value === null ? "—" : metric.unit === "%" ? `${value} %` : metric.unit === "ms" ? `${Math.round(value)} ms` : String(value);
 
 const targetText = (metric: Metric) =>
-  metric.target ? `${metric.target.op === ">=" ? "≥" : "="} ${format(metric, metric.target.value)}` : "—";
+  metric.target ? `${{ ">=": "≥", "<=": "≤", "==": "=" }[metric.target.op]} ${format(metric, metric.target.value)}` : "—";
 
 function difference(metric: Metric, previous: Metric | undefined) {
   if (metric.value === null || previous?.value === null || previous?.value === undefined) return "—";

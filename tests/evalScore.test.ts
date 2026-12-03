@@ -70,7 +70,7 @@ describe("decision rules", () => {
     expect(isFallback(decided({ kind: "talk", state: "Talk" }))).toBe(false);
   });
 
-  it("aggregates the metrics, with the target only on the action type", () => {
+  it("aggregates the metrics against their targets", () => {
     const metrics = decideMetrics([
       { test: decideCase({ action: "REACTION", reaction: "HELLO" }, "a"), observation: decided({ kind: "reaction", reaction: "HELLO" }, "HELLO", 200) },
       { test: decideCase({ action: "TALK" }, "b"), observation: decided({ kind: "answer", answer: "yes" }, "BASE", 400) },
@@ -81,9 +81,12 @@ describe("decision rules", () => {
     expect(verdict(byId["decide.action"])).toBe("FAIL");
     expect(byId["decide.reaction"].value).toBe(100);
     expect(byId["decide.fallback"]).toMatchObject({ value: 33.3, failed: ["c"] });
-    expect(verdict(byId["decide.fallback"])).toBeNull();
+    // A third fell back: over the 10 % target.
+    expect(verdict(byId["decide.fallback"])).toBe("FAIL");
     expect(byId["decide.p50"].value).toBe(200);
     expect(byId["decide.p90"].value).toBe(400);
+    expect(verdict(byId["decide.p90"])).toBe("PASS");
+    expect(verdict(byId["decide.p50"])).toBeNull();
   });
 });
 
@@ -169,6 +172,25 @@ describe("talk rules", () => {
     expect(byId["talk.whatsappWords"]).toMatchObject({ value: 0, failed: ["wa"] });
     expect(verdict(byId["talk.numbers"])).toBe("PASS");
     expect(byId["talk.p50"].value).toBe(900);
+    expect(verdict(byId["talk.p50"])).toBe("PASS");
+    expect(verdict(byId["talk.whatsappWords"])).toBe("FAIL");
+  });
+
+  it("counts a fallen service apart from the model's format", () => {
+    const metrics = talkMetrics([
+      { test: talkCase({}, "es", "ok"), observation: reply("Hola.") },
+      { test: talkCase({}, "es", "down"), observation: { status: 502, events: [], body: { error: "upstream" }, ms: 40 } },
+    ]);
+    const byId = Object.fromEntries(metrics.map(metric => [metric.id, metric]));
+    expect(byId["talk.service"]).toMatchObject({ value: 50, failed: ["down"] });
+    expect(byId["talk.format"]).toMatchObject({ value: 100, cases: 1 });
+    expect(verdict(byId["talk.format"])).toBe("PASS");
+  });
+
+  it("checks «at most» targets", () => {
+    const metric = { id: "x", label: "x", unit: "ms" as const, value: 1500, target: { op: "<=" as const, value: 1500 }, cases: 1, failed: [] };
+    expect(verdict(metric)).toBe("PASS");
+    expect(verdict({ ...metric, value: 1501 })).toBe("FAIL");
   });
 
   it("nearest-rank percentiles", () => {

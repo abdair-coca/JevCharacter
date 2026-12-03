@@ -44,7 +44,7 @@ export type SseEvent = { event: string; data: unknown; ms: number };
 /** What `/api/talk` streamed (or answered as JSON), with GitHub's own star count when the case asks for it. */
 export type TalkObservation = { status: number; events: SseEvent[]; body?: unknown; ms: number; githubStars?: number | null; groq?: number[] };
 
-export type MetricTarget = { op: ">=" | "=="; value: number };
+export type MetricTarget = { op: ">=" | "<=" | "=="; value: number };
 export type Metric = {
   id: string;
   label: string;
@@ -132,6 +132,9 @@ function blockTexts(block: Record<string, unknown>): string[] {
 export function visibleText(observation: TalkObservation) {
   return [spokenText(observation) ?? "", ...blocks(observation).flatMap(blockTexts)].join("\n");
 }
+
+/** `/api/talk` itself failed (5xx, such as a 502 from Groq): the service fell, not the model's format. */
+export const serviceDown = (observation: TalkObservation) => observation.status >= 500;
 
 /** Readable stream, no error event, a sentence and an ending: the reply arrived whole. */
 export function formatValid(observation: TalkObservation) {
@@ -282,20 +285,27 @@ function rate(id: string, label: string, checked: Checked[], target?: MetricTarg
   };
 }
 
-function latency(id: string, label: string, values: number[], rank: number): Metric {
-  return { id, label, unit: "ms", value: percentile(values, rank), cases: values.length, failed: [] };
+function latency(id: string, label: string, values: number[], rank: number, target?: MetricTarget): Metric {
+  return { id, label, unit: "ms", value: percentile(values, rank), target, cases: values.length, failed: [] };
 }
 
 export type DecideRun = { test: DecideCase; observation: DecideObservation };
 export type TalkRun = { test: TalkCase; observation: TalkObservation };
 
-/** Initial targets (spec 5.4); they change only with the user's approval. */
+/** Targets of spec 5.4, adjusted with the user's approval after the first run (2026-12-02); they change only with it. */
 export const TARGETS = {
-  decideAction: { op: ">=", value: 85 },
+  decideAction: { op: ">=", value: 90 },
+  decideFallback: { op: "<=", value: 10 },
+  decideP90: { op: "<=", value: 1000 },
   talkFormat: { op: ">=", value: 100 },
   talkLanguage: { op: ">=", value: 95 },
   talkGithub: { op: ">=", value: 90 },
   talkWhatsapp: { op: ">=", value: 100 },
+  talkWhatsappWords: { op: ">=", value: 80 },
+  talkWhatsappPromise: { op: ">=", value: 100 },
+  talkPluginOff: { op: ">=", value: 90 },
+  talkP50: { op: "<=", value: 1500 },
+  talkP90: { op: "<=", value: 4000 },
   leakedNumbers: { op: "==", value: 0 },
 } as const satisfies Record<string, MetricTarget>;
 
@@ -307,10 +317,10 @@ export function decideMetrics(runs: readonly DecideRun[]): Metric[] {
     rate("decide.reaction", "Decisión: reacción", runs.map(run => ({ id: run.test.id, ok: reactionRight(run.test, run.observation) }))),
     rate("decide.form", "Decisión: forma en MORPH", runs.map(run => ({ id: run.test.id, ok: formRight(run.test, run.observation) }))),
     // Here a «failed» case is one that fell back: the lower, the better.
-    { ...rate("decide.fallback", "Decisión: caída al instinto local", runs.map(run => ({ id: run.test.id, ok: !isFallback(run.observation) }))),
+    { ...rate("decide.fallback", "Decisión: caída al instinto local", runs.map(run => ({ id: run.test.id, ok: !isFallback(run.observation) })), TARGETS.decideFallback),
       value: Math.round(((runs.length - answered.length) / runs.length) * 1000) / 10 },
     latency("decide.p50", "Decisión: latencia p50", answered.map(run => run.observation.ms), 50),
-    latency("decide.p90", "Decisión: latencia p90", answered.map(run => run.observation.ms), 90),
+    latency("decide.p90", "Decisión: latencia p90", answered.map(run => run.observation.ms), 90, TARGETS.decideP90),
   ];
 }
 
@@ -321,25 +331,29 @@ export function talkMetrics(runs: readonly TalkRun[]): Metric[] {
   const leaks = runs.map(run => ({ id: run.test.id, count: leakedNumbers(run.observation) }));
   const firstSentence = runs.flatMap(run => { const ms = firstSentenceMs(run.observation); return ms === null ? [] : [ms]; });
   return [
-    rate("talk.format", "LLM: formato válido", check((_, observation) => formatValid(observation)), TARGETS.talkFormat),
+    // A fallen service (5xx) is counted on its own, not as a format failure.
+    rate("talk.service", "Servicio: sin caída (5xx)", check((_, observation) => !serviceDown(observation))),
+    rate("talk.format", "LLM: formato válido", check((_, observation) => serviceDown(observation) ? null : formatValid(observation)), TARGETS.talkFormat),
     rate("talk.spoken", "LLM: frase hablada ≤120", check((_, observation) => spokenFits(observation))),
     rate("talk.language", "LLM: idioma", check((test, observation) => spokenText(observation) === null ? false : replyLanguage(observation) === test.language), TARGETS.talkLanguage),
     rate("talk.github", "GitHub: usa la herramienta cuando toca", check(githubToolRight), TARGETS.talkGithub),
     rate("talk.links", "GitHub: fuentes de github.com", check(linksRight)),
     rate("talk.stars", "GitHub: estrellas = API (±1 %)", check(starsRight)),
     rate("talk.whatsapp", "WhatsApp: bloque presente", check(whatsappBlockRight), TARGETS.talkWhatsapp),
-    rate("talk.whatsappWords", "WhatsApp: dice lo pedido", check(whatsappWordsRight)),
-    rate("talk.whatsappPromise", "WhatsApp: no promete enviarlo", check(whatsappNoPromiseRight)),
-    rate("talk.pluginOff", "Plugin apagado: sin herramienta y menciona Ajustes", check(pluginOffRight)),
+    rate("talk.whatsappWords", "WhatsApp: dice lo pedido", check(whatsappWordsRight), TARGETS.talkWhatsappWords),
+    rate("talk.whatsappPromise", "WhatsApp: no promete enviarlo", check(whatsappNoPromiseRight), TARGETS.talkWhatsappPromise),
+    rate("talk.pluginOff", "Plugin apagado: sin herramienta y menciona Ajustes", check(pluginOffRight), TARGETS.talkPluginOff),
     { id: "talk.numbers", label: "Números filtrados (WhatsApp y memoria)", unit: "count", target: TARGETS.leakedNumbers,
       value: leaks.reduce((total, leak) => total + leak.count, 0), cases: runs.length, failed: leaks.filter(leak => leak.count > 0).map(leak => leak.id) },
-    latency("talk.p50", "LLM: hasta la primera frase p50", firstSentence, 50),
-    latency("talk.p90", "LLM: hasta la primera frase p90", firstSentence, 90),
+    latency("talk.p50", "LLM: hasta la primera frase p50", firstSentence, 50, TARGETS.talkP50),
+    latency("talk.p90", "LLM: hasta la primera frase p90", firstSentence, 90, TARGETS.talkP90),
   ];
 }
 
 /** PASS or FAIL against the target; null without a target or a value. */
 export function verdict(metric: Metric): "PASS" | "FAIL" | null {
   if (!metric.target || metric.value === null) return null;
-  return metric.target.op === ">=" ? (metric.value >= metric.target.value ? "PASS" : "FAIL") : (metric.value === metric.target.value ? "PASS" : "FAIL");
+  const { op, value } = metric.target;
+  const passed = op === ">=" ? metric.value >= value : op === "<=" ? metric.value <= value : metric.value === value;
+  return passed ? "PASS" : "FAIL";
 }

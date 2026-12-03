@@ -16,6 +16,18 @@ Handoff vivo de la feature. **Antes de continuar, leer `spec.md`, `plan.md`, est
 - **Verificación de las fases 1 a 4 (2026-11-03):** hallazgos abajo. El usuario pidió «arregla todo y si tienes dudas preguntame».
 - **Correcciones (2026-11-03):** hechas y comprobadas, ver «Correcciones de los hallazgos». El commit `cc1e72f` ya está en `origin/main` (comprobado el 2026-11-30). Falta lo que solo puede hacer el usuario.
 
+## Metas aprobadas, 2026-12-02
+
+- El usuario: «apruebo las metas, sube los commits». Push de los 7 commits a `origin/main` (`cc1e72f..6e1ffdf`); no despliega.
+- `evals/score.ts`: `TARGETS` con las metas propuestas en la fase 8 y el operador `<=`. Nueva métrica «Servicio: sin caída (5xx)»: un 5xx ya no cuenta como formato inválido. `evals/report.ts` muestra `≤`. Spec 5.4 y `docs/architecture.md` al día.
+- Fuera de lo aprobado y sin tocar: idioma y uso de GitHub siguen contando un 5xx como fallo (en la primera corrida, los 502 también bajaron esas dos).
+
+| Comprobación | Resultado |
+|---|---|
+| Vitest `evalScore` | PASS 19/19 (+2: caída aparte del formato; metas `≤`). |
+| `tsc -b`, `tsc -p tsconfig.tests.json --noEmit`, `eslint evals tests/evalScore.test.ts --max-warnings=0` | PASS. |
+| `npm run eval` (0 llamadas reales, 44 en caché) | Todas las metas PASS salvo **plugin apagado 66,7 % < 90 % (FAIL)**, por `t-off-github-en`. Servicio sin caída 100 %. |
+
 ## Fase 9 — cierre, 2026-12-01
 
 - [x] Reglas y textos al día:

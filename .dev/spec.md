@@ -161,9 +161,11 @@ Se mide con un set de 20 casos reales en dev (claves reales) y se registra en `t
   - plugin apagado: sin evento `tool` y con mención de Ajustes;
   - `memory` sin números;
   - latencia hasta la primera frase p50/p90.
-- **Metas iniciales**, que se ajustan con tu aprobación tras la primera medición:
-  - decisión: tipo de acción ≥85 %;
-  - LLM: formato 100 %, idioma ≥95 %, uso de GitHub ≥90 %, bloque de WhatsApp 100 % y 0 números filtrados.
+- **Metas**, ajustadas con tu aprobación tras la primera medición (2026-12-02; las iniciales eran tipo de acción ≥85 % y las del LLM sin cambios):
+  - decisión: tipo de acción ≥90 %, caída al instinto ≤10 % y latencia p90 ≤1 s;
+  - LLM: formato 100 % (una caída del servicio, 5xx, se cuenta aparte y no como formato), idioma ≥95 %, uso de GitHub ≥90 %, primera frase p50 ≤1,5 s y p90 ≤4 s;
+  - WhatsApp: bloque 100 %, dice lo pedido ≥80 % y no promete enviarlo 100 %;
+  - plugin apagado ≥90 % y 0 números filtrados.
 - **Cuidado de cuota:**
   - un caso de `/api/talk` cada 20 s por defecto (unos 4 por minuto, por debajo de los 8000 tokens por minuto) y uno de `/api/decide` cada 2 s, configurables;
   - ante un 429, espera el `Retry-After` y reintenta una vez; si vuelve a fallar, para y guarda lo medido;
